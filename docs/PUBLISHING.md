@@ -2,38 +2,27 @@
 
 ## Setup for dakillerclown87/NextUp
 
-The repository address is configured. The public key remains blank until you
-generate your own key and save the matching private key in GitHub Actions.
-The GitHub connection used to prepare this change cannot manage Actions secrets.
+Publisher setup is complete for this repository. Preserve the existing public key
+and the matching **NEXTUP_SIGNING_KEY** Actions secret; do not generate a new key.
+The first configured installer is **v2.0.0-beta.64**.
 
-1. Merge the source/publishing pull request. Download **Code → Download ZIP**
-   from the repository and extract it on your Windows PC.
-2. With NextUp installed, open PowerShell in the extracted source folder:
+For each future update:
 
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\configure-publisher.ps1
-   ```
+1. Commit the reviewed changes, bump the application/installer version and update the changelog.
+2. Open **Actions → Publish signed release → Run workflow** on `main`.
+3. Review the resulting draft under **Releases**, then publish it. The workflow
+   does not run on tag pushes, so publishing the draft cannot trigger a second build.
+4. Users can check for the published update in NextUp. Older installations with
+   a blank publisher key need the beta.64 installer or newer once, installed over
+   their existing copy to retain settings.
 
-   The script uses NextUp's included Python runtime. It generates your key locally
-   and fills in the public key in this folder's `publisher.json`. It does not
-   print or upload the private key or replace a public key that already exists.
-3. Open `%USERPROFILE%\.nextup-signing\private-key.txt` locally. Copy its text into
-   [a new Actions repository secret](https://github.com/dakillerclown87/NextUp/settings/secrets/actions/new)
-   named **NEXTUP_SIGNING_KEY**. Back up the private file securely.
-4. Upload/commit **only the updated `publisher.json`** to `main`. Never upload the
-   private-key file.
-5. Open **Actions → Publish signed release → Run workflow** on `main`. A successful
-   run creates a draft release containing the EXE, checksum and signed update
-   archives. Review the draft under **Releases**, then publish it. A rerun will
-   not replace an existing release's assets; use a new version for later fixes.
-6. Install that first configured EXE over your current NextUp installation. This
-   installs the trusted public key once while retaining settings. Old installers
-   with a blank key cannot discover the update automatically.
+Runs are serialized. Before building, the workflow checks all release pages,
+including drafts. A version with all eight uploaded, nonempty assets is skipped
+without changing it. An incomplete release or API failure stops the run for
+inspection. Use a new version for new code; existing assets are never overwritten.
 
-Use a tag matching the source version exactly: **`v2.0.0-beta.64`**, including
-the dot between `beta` and `64`. Do not attach a new EXE to an old version tag.
-The existing `v2.0.0-beta61` release contains a beta.63 EXE but no signed update
-archives, so it cannot serve as an in-app update release.
+Historical failed runs retain their annotations. Re-running an old run uses its
+old workflow, so use **Run workflow** on `main` for these changes.
 
 ## One-time publisher setup
 
@@ -64,17 +53,17 @@ delete the user-data folder first.
    Spotify app for your own account does not authorize unlimited public users.
 6. Run the NextUp test suite and test the real Windows services using your accounts.
 7. Set `studio/__init__.py` to the new version and increment the installer numeric version. Commit
-   and push, then tag that commit, for example `v2.0.0-beta.39`, and push the tag.
+   and push. Run **Actions → Publish signed release → Run workflow** on `main`.
 8. The release workflow tests and builds the Windows EXE, then smoke-tests the
    bundled imports and silent installation. It signs the source update and
-   Windows runtime update assets and creates a GitHub Release. GitHub Actions
+   Windows runtime update assets and creates a draft GitHub Release for review and publication. GitHub Actions
    must be enabled and the signing secret present.
 9. New users download `NextUp-Setup-<version>-x64.exe` and install it. No Python
    is required. Their copy now trusts your repository/public key for later updates.
    GitHub also provides the source; the EXE does not change the project's MIT license.
 
-Because this delivered development ZIP has no publisher configured, testers
-using it must receive your first configured build once. After that, the in-app
+Installations with no publisher configured must receive your first configured
+build once. After that, the in-app
 flow handles releases without another manual installer download.
 
 To check publishing configuration locally without creating release files, open
@@ -112,8 +101,8 @@ without reinstalling. Install into the same per-user location to keep settings.
 ## Shipping a fix
 
 Edit the source, add a meaningful regression test, update CHANGELOG.md, bump the application and installer
-versions (e.g. `2.0.0-beta.39`), commit/push and push its matching `v...`
-tag. Users on the beta channel can check for it in Updates. Releases must have
+versions, commit/push, run **Publish signed release** on `main`, then review
+and publish its draft. Users on the beta channel can check for it in Updates. Releases must have
 the matching assets and valid signature: source clients use `nextup-app.zip`,
 `manifest.json`, `manifest.sig`; EXE clients use `nextup-windows-x64.zip`,
 `windows-manifest.json`, `windows-manifest.sig`. Publishing an ordinary commit
