@@ -20,7 +20,7 @@ before in-app updates become available. Successful installations preserve settin
 and remove obsolete app versions, keeping one previous version for rollback.
 
 [Support the project on Ko-fi](https://ko-fi.com/nextupplus)
-
+### NEED HELP? JOIN OUR DISCORD SERVER https://discord.gg/XFcCvhEQJW
 ---
 
 ## IMAGES 
