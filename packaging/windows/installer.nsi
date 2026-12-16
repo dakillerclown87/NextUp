@@ -6,7 +6,7 @@ OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\${INSTALLFOLDER}"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-VIProductVersion "2.0.0.64"
+VIProductVersion "2.0.0.65"
 VIAddVersionKey "ProductName" "${APPNAME}"
 VIAddVersionKey "FileDescription" "${APPNAME} Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"

@@ -1,3 +1,9 @@
+## 2.0.0-beta.65
+
+- Switch between Full and Compact from the launcher toolbar. Home now places the request queue below the player, with quick access to Add song, playback source and request controls.
+- Open Stream widgets for Widget Studio. Select and lock layers, zoom, snap to center and undo or redo changes. Design, Motion and Canvas organize the controls; Library & OBS opens saved widgets and audio settings.
+- Keep the original NextUp icon, existing widget formats, playback engine and user data.
+
 ## 2.0.0-beta.64
 
 - Remove obsolete installed version folders after a successful component check, keeping the active version, one rollback version and any pending update. Saved settings, account connections, queue data and widgets remain untouched.
