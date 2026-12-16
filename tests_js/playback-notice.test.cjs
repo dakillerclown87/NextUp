@@ -36,7 +36,7 @@ test('successful playback does not insert a temporary banner before state refres
  assert.equal(c.banner.textContent,'');release();await task;
 });
 test('starting track renders before playback action completes, with accurate status',()=>{
- const c={state:{playback:{starting:{id:'new',track:{title:'Incoming song',artists:['New artist'],duration:120,provider:'spotify'}},current:{track:{title:'Old song'}},status:'Starting Spotify'},queue:{current:null},settings:{skip_enabled:true}},esc:s=>s||'',art:()=>'',badge:()=>'',uiIcon:()=>'',playbackIcon:()=>'',time:()=>''};
+ const c={state:{playback:{starting:{id:'new',track:{title:'Incoming song',artists:['New artist'],duration:120,provider:'spotify'}},current:{track:{title:'Old song'}},status:'Starting Spotify'},queue:{current:null},settings:{skip_enabled:true}},esc:s=>s||'',art:()=>'',badge:()=>'',playerWaves:()=>'',uiIcon:()=>'',playbackIcon:()=>'',time:()=>''};
  vm.createContext(c);vm.runInContext(code.split('\n').find(l=>l.startsWith('function playerCard(')),c);
  const html=c.playerCard();assert.match(html,/Incoming song/);assert.match(html,/Starting Spotify/);assert.doesNotMatch(html,/Old song/);
 });
