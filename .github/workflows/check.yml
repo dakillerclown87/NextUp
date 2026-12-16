@@ -17,3 +17,29 @@ jobs:
       - run: python -m pip check
       - run: python -m unittest discover -s tests_studio -v
       - run: node --test tests_js/*.test.cjs
+
+  launcher:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      NEXTUP_WIDGET_SCREENSHOT: build/NextUp-Widget-Studio.png
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python -m pip install --only-binary=:all: -r requirements.txt
+      - run: npm install --no-save --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: mkdir -p build
+      - run: node tools/test_redesign_ui.cjs
+      - if: success() || failure()
+        run: node tools/test_widget_studio_ui.cjs
+      - if: success() || failure()
+        run: node tools/test_song_input_ui.cjs
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: NextUp-launcher-previews
+          path: build/NextUp-*.png
+          retention-days: 14

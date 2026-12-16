@@ -8,6 +8,7 @@ const {chromium}=require('playwright'),{spawn}=require('child_process'),fs=requi
   browser=await chromium.launch({executablePath:process.env.NEXTUP_TEST_CHROMIUM,headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']});
   const page=await browser.newPage({viewport:{width:1100,height:800}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('https://preview.invalid/**',r=>r.fulfill({status:204}));await page.goto(url);
+  await page.locator('#add-song-toggle').click();
   await page.locator('#search-form').waitFor();
   assert.equal(await page.locator('body').getAttribute('data-page'),'home');
   const input=page.locator('#search-form [name=text]'),provider=page.locator('#search-form [name=provider]'),button=page.locator('#search-form [type=submit]');

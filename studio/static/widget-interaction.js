@@ -10,7 +10,7 @@ function widgetBackgroundClamp(p){const c=widgetDraft.canvas;p.w=widgetLimit(p.w
 function widgetControls(){
  if(!widgetDraft||!$('#we-part'))return;
  if(widgetSelected==='background'&&!widgetHasBackground())widgetSelected=Object.keys(widgetDraft.elements)[0];
- const bg=widgetSelected==='background',p=widgetPart();if(!p){for(const id of ['we-x','we-y','we-w','we-h','we-size','we-visible','we-font','we-weight','we-spacing','we-font-upload','we-font-remove'])$('#'+id).disabled=true;widgetAdvancedControls();return}
+ syncStudioSelection();const bg=widgetSelected==='background',p=widgetPart();if(!p){for(const id of ['we-x','we-y','we-w','we-h','we-size','we-visible','we-font','we-weight','we-spacing','we-font-upload','we-font-remove'])$('#'+id).disabled=true;widgetAdvancedControls();return}
  if(bg){$('#we-part').value='background';for(const k of ['x','y','w','h'])$('#we-'+k).value=Math.round(p[k]*100)/100;$('#we-size').value='';}
  else widgetElementControls();
  for(const id of ['we-x','we-y','we-w','we-h','we-size','we-visible','we-font','we-weight','we-spacing','we-font-upload'])$('#'+id).disabled=bg;
@@ -18,7 +18,7 @@ function widgetControls(){
  const stage=$('#we-preview .wd-stage');if(!stage)return;stage.classList.toggle('wd-bg-edit',bg);
  stage.querySelectorAll('.wd-selected').forEach(e=>e.classList.remove('wd-selected'));widgetNode()?.classList.add('wd-selected');
  stage.querySelector('.wd-gizmo')?.remove();
- if(!bg&&!p.visible)return;
+ if(studioLocks.has(widgetSelected)||(!bg&&!p.visible))return;
  const box=document.createElement('div');box.className='wd-gizmo';box.dataset.targetPart=widgetSelected;
  Object.assign(box.style,{left:p.x+'px',top:p.y+'px',width:p.w+'px',height:p.h+'px'});
  const positions={nw:[0,0],n:[50,0],ne:[100,0],e:[100,50],se:[100,100],s:[50,100],sw:[0,100],w:[0,50]};
@@ -50,7 +50,7 @@ document.addEventListener('pointerdown',e=>{
  const host=e.target.closest('#we-preview');if(!host||e.button!==0||widgetDrag)return;
  const move=e.target.closest('[data-move-part]'),handle=e.target.closest('[data-resize]'),part=e.target.closest('.wd-part'),background=e.target.closest('.wd-background');
  const key=move?move.dataset.movePart:handle?handle.closest('.wd-gizmo').dataset.targetPart:background&&widgetSelected==='background'?'background':part?.dataset.part;if(!key)return;
- e.preventDefault();widgetSelected=key;widgetControls();const p=widgetPart(),stage=host.querySelector('.wd-stage');
+ e.preventDefault();widgetSelected=key;widgetControls();if(studioLocks.has(key))return;const p=widgetPart(),stage=host.querySelector('.wd-stage');
  clearTimeout(widgetSaveTimer);widgetDrag={host,id:e.pointerId,part:key,dir:handle?.dataset.resize||'',start:structuredClone(p),startX:e.clientX,startY:e.clientY,scale:stage.getBoundingClientRect().width/widgetDraft.canvas.width,changed:false};
  host.setPointerCapture(e.pointerId);widgetNode()?.focus({preventScroll:true});
 });
@@ -58,22 +58,22 @@ document.addEventListener('pointermove',e=>{
  const d=widgetDrag;if(!d||d.id!==e.pointerId)return;e.preventDefault();const p=widgetPart(d.part),dx=(e.clientX-d.startX)/d.scale,dy=(e.clientY-d.startY)/d.scale,bg=d.part==='background';
  if(d.dir){Object.assign(p,widgetResize(d.start,d.dir,dx,dy,e.shiftKey,bg));if(widgetScaleText&&(widgetTextParts.has(p.kind||d.part)||p.kind==='text')&&d.dir.length===2)p.size=widgetLimit(d.start.size*Math.min(p.w/d.start.w,p.h/d.start.h),widgetDraft.format==='nextup-widget-v3'?1:8,widgetDraft.format==='nextup-widget-v3'?512:96);}
  else{p.x=d.start.x+dx;p.y=d.start.y+dy;if(!bg&&widgetDraft.format!=='nextup-widget-v3'){p.x=widgetLimit(p.x,0,widgetDraft.canvas.width-p.w);p.y=widgetLimit(p.y,0,widgetDraft.canvas.height-p.h)}}
- if(bg)widgetBackgroundClamp(p);else widgetClamp(p);d.changed=JSON.stringify(p)!==JSON.stringify(d.start);widgetApplyGeometry();
+ if(!d.dir&&!bg)studioSnap(p,d,e.altKey);if(bg)widgetBackgroundClamp(p);else widgetClamp(p);d.changed=JSON.stringify(p)!==JSON.stringify(d.start);widgetApplyGeometry();
 });
-function widgetEndDrag(cancel=false){const d=widgetDrag;if(!d)return;widgetDrag=null;if(cancel)Object.assign(widgetPart(d.part),d.start);if(d.host.hasPointerCapture(d.id))d.host.releasePointerCapture(d.id);if(d.changed&&!cancel)widgetChanged();else{widgetPaint();if(widgetLive&&widgetDirty)widgetChanged(false)}}
+function widgetEndDrag(cancel=false){const d=widgetDrag;if(!d)return;widgetDrag=null;d.host.classList.remove("snap-x","snap-y");if(cancel)Object.assign(widgetPart(d.part),d.start);if(d.host.hasPointerCapture(d.id))d.host.releasePointerCapture(d.id);if(d.changed&&!cancel)widgetChanged();else{widgetPaint();if(widgetLive&&widgetDirty)widgetChanged(false)}}
 document.addEventListener('pointerup',e=>{if(widgetDrag?.id===e.pointerId)widgetEndDrag()});
 document.addEventListener('pointercancel',e=>{if(widgetDrag?.id===e.pointerId)widgetEndDrag(true)});
 document.addEventListener('lostpointercapture',e=>{if(widgetDrag?.id===e.pointerId)widgetEndDrag(true)});
 window.addEventListener('blur',()=>widgetEndDrag(true));
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&widgetDrag){e.preventDefault();widgetEndDrag(true);return}
- if(!e.target.closest('#we-preview')||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+ if(studioLocks.has(widgetSelected)||!e.target.closest('#we-preview')||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
  const p=widgetPart();if(!p)return;e.preventDefault();const n=e.shiftKey?10:1;
  p.x+=e.key==='ArrowLeft'?-n:e.key==='ArrowRight'?n:0;p.y+=e.key==='ArrowUp'?-n:e.key==='ArrowDown'?n:0;
  if(widgetSelected==='background')widgetBackgroundClamp(p);else widgetClamp(p);widgetChanged();widgetNode()?.focus({preventScroll:true});
 });
 document.addEventListener('wheel',e=>{
- if(widgetSelected!=='background'||!e.target.closest('#we-preview')||widgetDrag||e.ctrlKey||!widgetHasBackground())return;e.preventDefault();
+ if(studioLocks.has('background')||widgetSelected!=='background'||!e.target.closest('#we-preview')||widgetDrag||e.ctrlKey||!widgetHasBackground())return;e.preventDefault();
  const p=widgetDraft.background.rect,c=widgetDraft.canvas,stage=$('#we-preview .wd-stage').getBoundingClientRect(),px=(e.clientX-stage.left)*c.width/stage.width,py=(e.clientY-stage.top)*c.height/stage.height;
  const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?300:1),factor=widgetLimit(Math.exp(-delta*.0015),Math.max(8/p.w,4/p.h),Math.min(c.width*4/p.w,c.height*4/p.h));
  p.x=px-(px-p.x)*factor;p.y=py-(py-p.y)*factor;p.w*=factor;p.h*=factor;widgetBackgroundClamp(p);widgetChanged();
