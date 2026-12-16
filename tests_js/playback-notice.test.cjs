@@ -2,11 +2,12 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const code=fs.readFileSync(__dirname+'/../studio/static/app.js','utf8');
 function setup(){
  const banner={textContent:'',classList:{toggle(_,value){banner.error=value;}}};
- const c={state:{playback:{status:'Recovering Spotify playback',error:'Retrying',busy:false}},playbackPending:false,
+ const c={setTimeout,clearTimeout,state:{playback:{status:'Recovering Spotify playback',error:'Retrying',busy:false}},playbackPending:false,
   $:()=>banner,syncPlaybackButtons(){},api:async()=>{throw Error('Spotify is reporting a different track.');},banner};
  vm.createContext(c);
- vm.runInContext("let noticeSource='';",c);
- for(const name of ['notice','syncPlaybackNotice'])vm.runInContext(code.split('\n').find(l=>l.startsWith('function '+name+'(')),c);
+ const source=code.indexOf('let noticeSource=');
+ const afterSync=code.indexOf('\n',code.indexOf('function syncPlaybackNotice('));
+ vm.runInContext(code.slice(source,afterSync),c);
  const start=code.indexOf('async function runPlayback('),end=code.indexOf('\n}',start)+2;
  vm.runInContext(code.slice(start,end),c);
  c.refresh=async()=>c.syncPlaybackNotice();
