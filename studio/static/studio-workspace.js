@@ -47,13 +47,13 @@ function composeStudio(root){
   const effects=[...side.querySelectorAll('.ws-effects')];
   const geometry=advanced.querySelector('.fieldgrid'), fonts=find('#we-font').closest('details');
   const canvas=[find('.ws-naming'),find('#we-image').closest('details'),find('[data-we-color]').closest('details')];
+  layout.append(inspector);
   inspector.append(geometry,find('#we-scale-text').closest('label'),fonts,fields,...effects,...canvas);
   const mark=(el,tab)=>{el.dataset.section=tab};
   for(const el of [geometry,fonts,find('#we-scale-text').closest('label'),find('[data-wv]').closest('.fieldgrid'),find('#wv-layer-fields .hint'),effects[0],effects[2]])mark(el,'design');
   for(const el of canvas)mark(el,'canvas');
   for(const el of [find('[data-wv-motion]').closest('.fieldgrid'),find('#wv-keyframes').closest('details'),effects[1]])mark(el,'motion');
   for(const el of fields.firstElementChild.children)mark(el,el.querySelector('[id^="wv-transition"]')?'motion':'canvas');
-  layout.append(inspector);
   advanced.remove();
   root.querySelector(':scope > h2').remove();
   root.querySelector(':scope > p').remove();
