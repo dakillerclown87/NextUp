@@ -17,3 +17,99 @@ jobs:
       - run: python -m pip check
       - run: python -m unittest discover -s tests_studio -v
       - run: node --test tests_js/*.test.cjs
+
+  launcher:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      NEXTUP_TEST_CHROMIUM: /usr/bin/google-chrome
+      NEXTUP_WIDGET_SCREENSHOT: build/NextUp-Widget-Studio.png
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: 'python -m pip install --only-binary=:all: -r requirements.txt'
+      - run: npm install --no-save --ignore-scripts playwright@1.56.1
+      - run: mkdir -p build
+      - run: node tools/test_redesign_ui.cjs
+      - if: success() || failure()
+        run: node tools/test_widget_studio_ui.cjs
+      - if: success() || failure()
+        run: node tools/test_song_input_ui.cjs
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: NextUp-launcher-previews
+          path: build/NextUp-*.png
+          retention-days: 14
+
+  windows-preview:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: 'python -m pip install --only-binary=:all: -r requirements.txt'
+      - run: python -m pip check
+      - name: Install Windows packaging tools
+        shell: pwsh
+        run: |
+          $nsis = 'C:\Program Files (x86)\NSIS\makensis.exe'
+          $compiler = 'C:\ProgramData\mingw64\mingw64\bin\gcc.exe'
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            choco install nsis mingw -y --no-progress
+            if ((Test-Path $nsis) -and (Test-Path $compiler)) { break }
+            if ($attempt -eq 3) { throw 'Windows packaging tools were not installed.' }
+            Start-Sleep -Seconds 5
+          }
+      - name: Build self-contained EXE
+        shell: pwsh
+        run: |
+          $env:Path += ';C:\Program Files (x86)\NSIS;C:\ProgramData\mingw64\mingw64\bin'
+          python tools/build_windows.py --product nextup
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Smoke test bundled runtime and installation
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist/NextUp-Setup-*-x64.exe | Select-Object -First 1
+          $p = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer failed: $($p.ExitCode)" }
+          $installed = Join-Path $env:LOCALAPPDATA 'NextUp'
+          if (!(Test-Path "$installed/NextUp.exe")) { throw 'Launcher missing' }
+          if (!(Test-Path "$installed/current.json")) { throw 'Installation not activated' }
+          & build/windows-nextup/app/studio/native/NextUpAudio.exe --self-test
+          if ($LASTEXITCODE -ne 0) { throw "Audio callback COM check failed" }
+          & build/windows-nextup/app/runtime/python.exe build/windows-nextup/app/entry.py --preflight
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & build/windows-nextup/app/runtime/python.exe -c "import sys,unittest; sys.path.insert(0,'build/windows-nextup/app'); r=unittest.TextTestRunner().run(unittest.defaultTestLoader.discover('build/windows-nextup/app/tests_studio')); sys.exit(not r.wasSuccessful())"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/windows_smoke.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify activated UI and installer checksum
+        shell: pwsh
+        run: |
+          $version = python -c "from studio import __version__; print(__version__)"
+          $root = Join-Path $env:LOCALAPPDATA 'NextUp'
+          if ((Get-Content "$root/current.json" -Raw | ConvertFrom-Json).version -ne $version) { throw 'Unexpected active version' }
+          $assets = @('index.html', 'launcher-design.css', 'studio-workspace.js', 'widget-studio.css', 'nextup-icon.png')
+          foreach ($name in $assets) {
+            $installed = Get-FileHash "$root/versions/$version/studio/static/$name"
+            if ($installed.Hash -ne (Get-FileHash "studio/static/$name").Hash) { throw "Installed asset mismatch: $name" }
+          }
+          $setup = "dist/NextUp-Setup-$version-x64.exe"
+          if ((Get-FileHash $setup).Hash -ne ((Get-Content "$setup.sha256") -split ' ')[0]) { throw 'Installer checksum mismatch' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NextUp-Windows-preview
+          path: |
+            dist/NextUp-Setup-*-x64.exe
+            dist/NextUp-Setup-*-x64.exe.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

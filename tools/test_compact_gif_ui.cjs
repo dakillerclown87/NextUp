@@ -21,7 +21,7 @@ const fs=require('fs'),os=require('os'),path=require('path'),assert=require('ass
   assert.equal(await page.locator('body').getAttribute('data-compact'),'true');
   for(const width of [820,640]){await page.setViewportSize({width,height:570});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert((await page.locator('#sidebar').boundingBox()).width<=166);assert(await page.locator('#menu-toggle').isVisible());}
   await page.setViewportSize({width:820,height:570});await page.screenshot({path:path.join(root,'build/NextUp-compact22.png')});
-  await page.locator('#compact-toggle').click();await page.waitForFunction(()=>document.body.dataset.compact==='false');
+  await page.locator('#full-toggle').click();await page.waitForFunction(()=>document.body.dataset.compact==='false');
   await page.reload();await page.waitForFunction(()=>document.body.dataset.compact==='false');
   await page.locator('#compact-toggle').click();await page.waitForFunction(()=>document.body.dataset.compact==='true');
   await page.locator('#navigation [data-nav=widgets]').click();

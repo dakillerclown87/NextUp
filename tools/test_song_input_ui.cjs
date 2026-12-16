@@ -8,10 +8,12 @@ const {chromium}=require('playwright'),{spawn}=require('child_process'),fs=requi
   browser=await chromium.launch({executablePath:process.env.NEXTUP_TEST_CHROMIUM,headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']});
   const page=await browser.newPage({viewport:{width:1100,height:800}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('https://preview.invalid/**',r=>r.fulfill({status:204}));await page.goto(url);
+  await page.locator('#add-song-toggle').click();
   await page.locator('#search-form').waitFor();
   assert.equal(await page.locator('body').getAttribute('data-page'),'home');
   const input=page.locator('#search-form [name=text]'),provider=page.locator('#search-form [name=provider]'),button=page.locator('#search-form [type=submit]');
-  const done=()=>page.waitForFunction(()=>document.querySelector('#search-form')?.getAttribute('aria-busy')==='false'&&document.querySelector('#song-status').textContent.startsWith('Queued:'));
+  page.setDefaultTimeout(7000);
+  const done=()=>page.waitForFunction(()=>document.querySelector('#search-form')?.getAttribute('aria-busy')==='false'&&document.querySelector('#song-status').textContent.startsWith('Queued:')).catch(async e=>{console.error(await page.locator('#song-status').textContent());throw e});
   await provider.selectOption('youtube');await input.fill('https://open.spotify.com/track/'+'A'.repeat(22));assert.equal(await button.innerText(),'Add song');await button.click();await done();
   assert.equal(await input.inputValue(),'');assert.match(await page.locator('#song-status').innerText(),/Spotify/);assert.equal(await provider.inputValue(),'youtube');
   await input.fill('https://youtu.be/abcdefghijk?si=share');await button.click();await done();assert.equal(await input.inputValue(),'');assert.match(await page.locator('#song-status').innerText(),/YouTube/);assert.equal(await page.locator('#search-results .songrow').count(),0);
@@ -28,7 +30,7 @@ const {chromium}=require('playwright'),{spawn}=require('child_process'),fs=requi
   await page.locator('#fallback-form button.primary').click();
   await page.waitForFunction(()=>state.settings.fallback_enabled&&state.settings.fallback_provider==='youtube');
   assert.equal(await page.evaluate(()=>state.settings.fallback_youtube_playlist),'PLabcdefghijk');
-  await page.locator('#fallback-check').click();await page.waitForFunction(()=>document.querySelector('#fallback-status').textContent.includes('API key'));assert.equal(await page.locator('#fallback-check').isEnabled(),true);
+  await page.locator('#fallback-check').click();await page.waitForFunction(()=>document.querySelector('#fallback-status').textContent.includes('API key')&&!document.querySelector('#fallback-check').disabled);assert.equal(await page.locator('#fallback-check').isEnabled(),true);
   await provider.selectOption('spotify');await input.fill('Artist and title');assert.equal(await button.innerText(),'Search');await button.click();await page.locator('#search-results [data-add-url]').first().waitFor();assert.equal(await page.locator('#search-results .songrow').count(),2);
   // Switching the search provider clears the old provider's choices.
   await provider.selectOption('youtube');assert.equal(await page.locator('#search-results .songrow').count(),0);

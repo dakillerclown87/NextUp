@@ -45,7 +45,7 @@ function sidebarStatus(){
 }
 function homeQueueRow(item,index){
   const t=item.track,sent=!!item.spotify_delivery;
-  return `<div class="request-card" draggable="${!sent}" data-queue-id="${esc(item.id)}"><span class="queue-position">${index+1}</span>${art(t)}<div class="request-copy"><a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer" title="${esc(t.title)}">${esc(t.title)}</a><span class="request-artist">${esc(t.artists.join(', '))}</span><span class="request-user">${uiIcon('twitch')}<span>${esc(item.user.login)}</span><em class="request-platform">${t.provider==='youtube'?'YouTube':'Spotify'}${item.status==='review'?' · Review':''}${sent?' · Sent':''}</em></span></div><span class="request-duration">${time(t.duration)}</span><button class="icon-button queue-promote" ${index===0||sent?'disabled':''} data-move="${index}" data-dir="-1" title="Move request up" aria-label="Move ${esc(t.title)} up">${uiIcon('up')}</button></div>`;
+  return `<div class="request-card" draggable="${!sent}" data-queue-id="${esc(item.id)}"><span class="queue-position">${index+1}</span>${art(t)}<div class="request-copy"><a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer" title="${esc(t.title)}">${esc(t.title)}</a><span class="request-artist">${esc(t.artists.join(', '))}</span></div><span class="request-user">${uiIcon('twitch')}<span>${esc(item.user.login)}</span></span><em class="request-platform">${uiIcon(t.provider,t.provider+'-symbol')}${t.provider==='youtube'?'YouTube':'Spotify'}${item.status==='review'?' · Review':''}${sent?' · Sent':''}</em><span class="request-duration">${time(t.duration)}</span><button class="icon-button queue-promote" ${index===0||sent?'disabled':''} data-move="${index}" data-dir="-1" title="Move request up" aria-label="Move ${esc(t.title)} up">${uiIcon('up')}</button></div>`;
 }
 let twitchRewards=[];
 function rewardOptions(){const selected=state.settings.reward_id,known=twitchRewards.some(r=>r.id===selected),saved=state.points?.reward;return `<option value="">Choose a Twitch reward</option>${selected&&!known?`<option value="${esc(selected)}" selected>${esc(saved?.id===selected?saved.title:'Saved reward · refresh to see its name')}</option>`:''}${twitchRewards.map(r=>`<option value="${esc(r.id)}" ${r.id===selected?'selected':''} ${!r.is_user_input_required?'disabled':''}>${esc(r.title)} · ${r.cost} points${!r.is_user_input_required?' · text input required':''}</option>`).join('')}`;}
@@ -74,3 +74,10 @@ document.querySelector('#nav-more').addEventListener('click',()=>{
 });
 document.querySelector('#navigation').addEventListener('scroll',syncNavOverflow);
 window.addEventListener('resize',syncNavOverflow);
+
+function playerWaves(){
+  const lines=Array.from({length:18},(_,i)=>
+    '<path d="M0 '+(110+i*4)+' C170 230 260 '+(-50+i*8)+' 440 '+(74+i*5)+' S680 310 840 '+(46-i*6)+'"/>'
+  );
+  return '<svg class="player-waves" viewBox="0 0 840 240" preserveAspectRatio="none" aria-hidden="true" fill="none" stroke="currentColor">'+lines.join('')+'</svg>';
+}

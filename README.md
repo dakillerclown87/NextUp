@@ -12,12 +12,11 @@
 
 NextUp runs in its own desktop window. The Windows EXE installer includes its Python runtime, so streamers do not need to install Python or run command-line setup scripts.
 
-**Current source version:** `2.0.0-beta.64` · **Platform:** Windows x64 · **License:** MIT
+**Current source version:** `2.0.0-beta.65` · **Platform:** Windows x64 · **License:** MIT
 
-**Publishing setup:** the complete source and release workflow are included.
-The owner must finish the [one-time signing setup](docs/PUBLISHING.md#setup-for-dakillerclown87nextup)
-before in-app updates become available. Successful installations preserve settings
-and remove obsolete app versions, keeping one previous version for rollback.
+Use **Full** or **Compact** in the top bar to switch window layouts. Use the menu button to expand the sidebar.
+Published updates preserve settings and keep one previous version for rollback.
+See [Publishing](docs/PUBLISHING.md) for the signed update process.
 
 [Support the project on Ko-fi](https://ko-fi.com/nextupplus)
 ### NEED HELP? JOIN OUR DISCORD SERVER https://discord.gg/XFcCvhEQJW
@@ -77,7 +76,7 @@ and remove obsolete app versions, keeping one previous version for rollback.
 - Compact desktop layout, collapsible navigation, dark/light themes, color pickers, and hex colors.
 - Separate now-playing and upcoming-queue widgets for browser sources.
 - A visual widget editor with movable and resizable elements, layers, custom fonts, images, GIF backgrounds, and animation settings.
-- JSON widget import/export, saved previews, and **Save as new widget** to preserve original designs.
+- JSON widget import/export, saved previews, and **Save as new** to preserve original designs.
 - Decorative equalizers or optional application-audio analysis that can automatically follow Spotify and the connected YouTube player.
 - Local diagnostics and support for verified GitHub updates after publisher configuration.
 
@@ -103,7 +102,7 @@ The supplied beta does not include shared Spotify/Twitch developer credentials. 
 
 **Clean distribution:** use the published installer or source archive. Do not upload your installed `userdata` folder. Release packaging excludes credentials, local settings, databases, private signing keys, and build caches. Users connect their own accounts after installation. The Ko-fi support link remains part of the app; it does not activate a membership.
 
-1. Open this repository's **Releases** page and download the published Windows installer, such as `NextUp-Setup-2.0.0-beta.42-x64.exe`.
+1. Open this repository's **Releases** page and download the published Windows installer, named `NextUp-Setup-<version>-x64.exe`.
 2. Close an existing NextUp instance before installing an update.
 3. Run the installer and launch **NextUp** from its shortcut.
 4. Open **Settings** and choose **Integrations** from the section dropdown.
@@ -260,8 +259,8 @@ Queued requests are stored locally between launches. A previously playing manage
 1. Open **Stream widgets**.
 2. Choose a preset, customize a copy, or import a NextUp JSON widget.
 3. Edit its layout, colors, fonts, artwork, background, and animations.
-4. Click **Save as new widget** to preserve the original, or **Save changes** to update a saved design.
-5. Open its saved preview, then copy the widget URL.
+4. Click **Save as new** to preserve the original, or **Save** to update a saved design.
+5. Click **Preview saved**, then **Copy OBS URL**.
 6. Add a **Browser Source** in OBS Studio or Streamlabs, paste the URL, and use the canvas dimensions shown in the editor.
 
 Keep NextUp running. Widgets display the music state reported by NextUp; they do not identify music from arbitrary browser tabs. Browser-source widgets show metadata and graphics, not audio.
@@ -366,9 +365,9 @@ Fallback troubleshooting: after saving, click **Check saved playlist** in Queue.
 
 ### Widget studio
 
-Open **Stream widgets** to choose a saved design or import a widget JSON file. The compact editor provides a live canvas, two to eight progress colors (picker or hex), and smooth border lighting with adjustable colors and speed. Expand **Layout, layers & advanced settings** for geometry, artwork, fonts, images and animation. Add a shape layer to enable border lighting on a new design.
+Open **Stream widgets** to access Widget Studio. Use **Your widgets** or **Import JSON**, then select a layer. **Design** controls size, position, text, colors and equalizer settings. **Motion** controls animations and border lighting. **Canvas** controls background images, widget colors and dimensions. Choose **Library & OBS** for presets, audio sources and overlay setup.
 
-Choose **Save as new widget** to preserve the original. **Export this design** creates a portable JSON file; **Copy this widget URL** supplies the browser-source URL for OBS. The editor's controls are not part of the streamed widget. **Preview song transition** runs a demonstration without changing playback. Halo and Automata examples are in `docs/Halo-Orbit-Glow.json` and `docs/Automata-Gradient.json`; these effects require beta.42 or later. JSON widgets contain data, not executable scripts.
+Choose **Save as new** to preserve the original. **Export JSON** creates a portable JSON file; **Copy OBS URL** supplies the browser-source URL for OBS. The editor's controls are not part of the streamed widget. **Preview swap** runs a demonstration without changing playback. Halo and Automata examples are in `docs/Halo-Orbit-Glow.json` and `docs/Automata-Gradient.json`; these effects require beta.42 or later. JSON widgets contain data, not executable scripts.
 
-In beta.42 the visible **Layers** list selects covered layers. Use **Send to back** or **Bring to front**, or drag the selected layer with the small move handle above its selection box. New shapes start behind existing content. **Play layer motion** previews pulse/float/spin in the editor; choosing a motion starts its preview automatically. Stop it for precise positioning. Border lights follow layer motion, including pulse. System reduced-motion settings are respected and explained in the editor.
+Use **Layers** to select a covered layer. **Lock position** prevents accidental dragging. Hold Alt while dragging to bypass center snapping. Undo or redo using the toolbar. Undo switches off live editing so you can review changes before saving. Use **Send to back** or **Bring to front**, or drag the selected layer with the small move handle above its selection box. New shapes start behind existing content. **Play layer motion** previews pulse/float/spin in the editor; choosing a motion starts its preview automatically. Stop it for precise positioning. Border lights follow layer motion, including pulse. System reduced-motion settings are respected and explained in the editor.
 

@@ -48,6 +48,7 @@ def create(*a,**k):
             return {**tracks[0], 'id':ident, 'provider':provider,
                     'title':provider.title()+' '+ident, 'artists':['Fixture artist'],
                     'explicit':None if provider=='youtube' else False,
+                    **({'youtube_category_id':'10'} if provider=='youtube' else {}),
                     'url':('https://open.spotify.com/track/' if provider=='spotify' else 'https://www.youtube.com/watch?v=')+ident}
         s.spotify.resolve=AsyncMock(side_effect=lambda ident:resolved(ident,'spotify'))
         s.youtube.resolve=AsyncMock(side_effect=lambda ident:resolved(ident,'youtube'))
