@@ -80,3 +80,7 @@ body[data-page=widgets]:not(.studio-library) main {margin:0;max-width:none;paddi
 }
 
 #ws-motion-hint:empty {display:none}
+
+#widget-editor .ws-import {position:relative;display:block;padding:8px;text-align:center;background:var(--raised);color:var(--text);border:1px solid var(--line);border-radius:7px;cursor:pointer}
+#widget-editor .ws-import:focus-within {outline:2px solid var(--accent)}
+#widget-editor .ws-import input {position:absolute;inset:0;opacity:0;cursor:pointer}

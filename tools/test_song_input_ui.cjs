@@ -30,7 +30,7 @@ const {chromium}=require('playwright'),{spawn}=require('child_process'),fs=requi
   await page.locator('#fallback-form button.primary').click();
   await page.waitForFunction(()=>state.settings.fallback_enabled&&state.settings.fallback_provider==='youtube');
   assert.equal(await page.evaluate(()=>state.settings.fallback_youtube_playlist),'PLabcdefghijk');
-  await page.locator('#fallback-check').click();await page.waitForFunction(()=>document.querySelector('#fallback-status').textContent.includes('API key'));assert.equal(await page.locator('#fallback-check').isEnabled(),true);
+  await page.locator('#fallback-check').click();await page.waitForFunction(()=>document.querySelector('#fallback-status').textContent.includes('API key')&&!document.querySelector('#fallback-check').disabled);assert.equal(await page.locator('#fallback-check').isEnabled(),true);
   await provider.selectOption('spotify');await input.fill('Artist and title');assert.equal(await button.innerText(),'Search');await button.click();await page.locator('#search-results [data-add-url]').first().waitFor();assert.equal(await page.locator('#search-results .songrow').count(),2);
   // Switching the search provider clears the old provider's choices.
   await provider.selectOption('youtube');assert.equal(await page.locator('#search-results .songrow').count(),0);

@@ -34,6 +34,8 @@ function composeStudio(root){
   work.querySelector('.savebar').prepend(find('#we-canvas-size'));
   side.querySelector('.hint').remove();
   side.querySelector('.ws-import').before(find('#we-new'));
+  const importLabel=find('.ws-import');
+  importLabel.firstChild.textContent='Import JSON';
   const stack=find('#we-part');
   stack.size=8;
   stack.parentElement.insertAdjacentHTML('afterend','<button id="studio-lock" aria-pressed="false" title="Prevent dragging, resizing and nudging the selected layer">Lock position</button>');
@@ -68,8 +70,8 @@ function resetStudio(){
 }
 function studioSnapshot(){
   // Asset strings are immutable. Keep them separate from the copy of editable geometry.
-  const {background_data,font_data,asset_data,...data}=widgetDraft;
-  return {draft:{...structuredClone(data),background_data,font_data:{...font_data},asset_data},selected:widgetSelected};
+  const {background_data,font_data,...data}=widgetDraft;
+  return {draft:{...structuredClone(data),background_data,font_data:{...font_data}},selected:widgetSelected};
 }
 function recordStudioChange(){
   const h=studioHistory;
@@ -150,6 +152,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.inspect)studioInspect(b.dataset.inspect);
   switch(b.id){
     case 'studio-library':case 'studio-return':
+      notice('');
       document.body.classList.toggle('studio-library',b.id==='studio-library');
       window.scrollTo(0,0);break;
     case 'studio-lock':

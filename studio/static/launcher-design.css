@@ -11,7 +11,7 @@ body[data-theme=light] {
 }
 body { background:var(--bg); font-family:'Segoe UI',system-ui,sans-serif; }
 .ui-icon { display:block; width:23px; height:23px; flex:none; pointer-events:none; }
-body[data-theme] .shell {display:grid;grid-template-columns:192px minmax(0,1fr)}
+body[data-theme] .shell {display:grid;grid-template-columns:198px minmax(0,1fr)}
 body[data-theme] aside {
   position:sticky;top:0;height:100vh;overflow:hidden;display:grid;
   grid-template-rows:auto minmax(0,1fr) auto auto;gap:16px;padding:16px 10px 12px;
@@ -22,7 +22,7 @@ body[data-theme] .brand-icon {width:45px;height:45px;min-width:45px;border-radiu
 body[data-theme] .brand>span {display:block;}
 .brand small {font-size:7px!important;letter-spacing:1.1px!important;color:var(--muted);margin-top:3px;}
 body[data-theme] nav {display:grid;align-content:start;gap:5px;overflow-y:auto;overflow-x:hidden;min-height:0;scrollbar-width:thin;scrollbar-color:var(--line) transparent;}
-body[data-theme] nav button {padding:11px 13px;justify-content:flex-start;gap:13px;border:1px solid transparent;font-size:14px;font-weight:450;color:var(--text);border-radius:9px;}
+body[data-theme] nav button {padding:11px 13px;justify-content:flex-start;gap:9px;border:1px solid transparent;font-size:14px;font-weight:450;color:var(--text);border-radius:9px;}
 body[data-theme] nav button.active {background:color-mix(in srgb,var(--accent) 14%,var(--sidebar));color:var(--accent);box-shadow:none;border-color:color-mix(in srgb,var(--line) 45%,transparent);}
 body[data-theme] nav button:hover {background:color-mix(in srgb,var(--raised) 65%,transparent);filter:none;}
 body[data-theme] .navicon {width:23px;display:grid;place-items:center;}
@@ -126,6 +126,14 @@ nav .nav-divider {align-self:end}
 .sidebar-collapsed .nav-group {font-size:0;padding:0;height:1px;background:var(--line);margin:5px}
 body[data-theme] .sidebar-services button {padding:7px 10px}
 body[data-theme] .sidebar-services {grid-row:4}
+body[data-theme] .aside-bottom {grid-row:5}
+#nav-more {grid-row:3}
+body[data-theme] header {position:sticky;top:0;z-index:20;background:var(--bg)}
+body[data-theme] nav .navtext {white-space:nowrap}
+.toolbar .density button {transition:none}
+@media(max-width:820px) {
+ body[data-theme] .toolbar select {max-width:85px}
+}
 body[data-theme] .navicon svg {width:19px;height:19px}
 body[data-theme] header {padding:11px 20px;gap:9px}
 body[data-theme] #crumb {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
