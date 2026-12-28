@@ -19,6 +19,7 @@ ROLES = ("viewer", "tier1", "tier2", "tier3", "vip", "mod", "broadcaster")
 DEFAULTS = {
     "theme": "dark",
     "compact_mode": True,
+    "update_mode": "notify",
     "sidebar_collapsed": False,
     "provider_mode": "mixed",
     "youtube_player_mode": "embedded",
@@ -108,6 +109,8 @@ def validate(raw):
     ]:
         if type(c[k]) is not int or not lo <= c[k] <= hi:
             raise ValueError(f"{k} must be {lo}–{hi}.")
+    if c["update_mode"] not in ("manual", "notify", "automatic"):
+        raise ValueError("Invalid update preference.")
     if c["theme"] not in ("light", "dark") or c["provider_mode"] not in (
         "spotify",
         "youtube",

@@ -4,7 +4,7 @@ let key=location.hash.slice(1)||sessionStorage.getItem('nextup-key')||'';if(key)
 let playbackPending=false,songPending=false;
 const songDraft={text:'',provider:'spotify'};
 let songMessage='',songError=false;
-let state,view=location.pathname==='/popout'?'popout':'home',searchResults=[],playlistResults=[],release;
+let state,view=location.pathname==='/popout'?'popout':'home',searchResults=[],playlistResults=[];
 const pages={settings:['⚙','Settings','Make NextUp yours','Colors, layout, and compact controls.'],popout:['▣','Popout','Your listening room','Player, queue, and playlists in one window.'],rewards:['◇','Rewards','Channel-point rewards','Give your community a say in what plays next.'],home:['▷','Home','Now Playing','Your music. Your community.'],queue:['≡','Queue','The request queue','Review, reorder, and keep the music moving.'],playlists:['♫','Playlists','Playlist playback','Save a YouTube playlist or browse Spotify tracks.'],rules:['◇','Requests','A queue that plays by your rules','Limits apply to both chat commands and channel points.'],commands:['/','Commands','Make it sound like your channel','Customize requests, queue controls, and custom replies.'],connections:['↗','Integrations','Bring your accounts together','Official sign-in. Your passwords stay with the provider.'],widgets:['▣','Stream widgets','Let chat see what’s playing','Separate now-playing and upcoming-queue overlays.'],diagnostics:['⌕','Diagnostics','A little clarity when things break','Local event log and a built-in error-pattern analyzer.'],updates:['↓','Updates','Keep the good stuff coming','Optional, verified updates. Your settings stay with you.']};
 const settingsSections={settings:'Appearance',connections:'Integrations',rules:'Requests',diagnostics:'Diagnostics',updates:'Updates'};
 function settingsMenu(){return `<div class="settings-navigation"><label for="settings-page">Settings section</label><select id="settings-page" aria-label="Settings section">${Object.entries(settingsSections).map(([id,label])=>`<option value="${id}" ${view===id?'selected':''}>${label}</option>`).join('')}</select></div>`;}
@@ -134,7 +134,76 @@ const themeDefaults={bg:'#0d141b',panel:'#192128',raised:'#242d35',sidebar:'#0e1
 function appearance(){const labels={bg:'Window background',panel:'Cards / panels',raised:'Buttons / controls',sidebar:'Side menu',text:'Main text',muted:'Secondary text',line:'Borders / progress track',accent:'Gradient start / links',accent2:'Gradient end',danger:'Errors / remove',ink:'Accent button text'},colors={...launcherColors,...state.settings.theme_colors};return `<form id="appearance-form" class="panel"><h2>Color your workspace</h2><p>Pick a color or enter a six-digit hex code. These colors also apply to your live widgets.</p><div class="fieldgrid">${Object.entries(labels).map(([k,l])=>`<label>${l}<span class="color-field"><input type="color" data-color="${k}" value="${esc(colors[k])}" aria-label="${l} color"><input name="${k}" data-hex="${k}" value="${esc(colors[k])}" pattern="#[A-Fa-f0-9]{6}" maxlength="7" aria-label="${l} hex code"></span></label>`).join('')}</div><div class="savebar"><button type="button" id="reset-colors">Reset colors</button><button class="primary">Save colors</button></div></form><details class="panel" open data-collapse="layout"><summary>Window & menu</summary><p>Use ☰ to collapse the side menu. Each section with an arrow can fold closed. The window scrolls at smaller sizes.</p><div class="row"><button id="collapse-sections">Collapse sections</button><button id="expand-sections">Expand sections</button><button id="open-popout">Open popout player</button><button id="minimize-window">Minimize window</button></div></details>`}
 function customCommands(){return `<section class="panel"><h2>Custom replies</h2><p class="hint">Variables: {user}, {channel}, {args}, {song}, {artist}, {platform}, {queue_count}. Add as many custom commands as you need.</p>${state.settings.custom_commands.map((c,i)=>`<div class="songrow"><div class="songinfo"><b>${esc(c.name)} ${c.enabled?'':'(disabled)'}</b><small>${esc(c.reply)}</small><small>${esc(c.permission)} · ${c.cooldown}s cooldown</small></div><button data-custom-edit="${i}">Edit</button><button data-custom-delete="${i}">Delete</button></div>`).join('')}<form id="custom-form" class="fieldgrid"><input type="hidden" name="index" value="-1">${field('Command','name','!hello')}<label class="custom-replies">Replies — one per line<textarea name="reply" rows="4" placeholder="Hello, {user}!&#10;Good to see you, {user}!">Hello, {user}!</textarea><small>Shuffled without repeats until all replies are used. Your place is saved across restarts.</small></label>${select('Permission','permission','everyone',[['everyone','Everyone'],['vip','VIPs & moderators'],['mod','Moderators']])}${field('Cooldown per viewer (seconds)','cooldown',15,'number')}${toggle('Enabled','enabled',true)}<div class="savebar"><button class="primary">Save custom command</button></div></form></section>`}
 function diagnostics(){return `<div class="panel"><div class="row between"><h2>Detected issues</h2><button id="export-diagnostics">Export diagnostics</button></div>${state.diagnostics.map(x=>`<details open><summary>${esc(x.code)} · ${x.count} events</summary><p>${esc(x.suggestion)}</p></details>`).join('')||'<p>No recorded service errors in this session.</p>'}</div><div class="panel"><h2>Analyze a log</h2><p>Choose a text log or paste it here. Analysis runs locally using known error patterns; it does not upload logs to an AI service.</p><input id="log-file" type="file" accept=".txt,.log,.jsonl"><form id="analyze-form"><textarea name="text" aria-label="Log text" style="margin-top:16px" placeholder="Paste an error message…"></textarea><button class="primary" style="margin-top:12px">Analyze</button></form><div id="analysis"></div></div><div class="panel"><h2>Recent events</h2><pre>${esc(state.logs.map(x=>x.time+' '+x.code+' '+x.detail).join('\n')||'No events yet.')}</pre></div>`}
-function updates(){return `<div class="panel"><div class="row between"><h2>NextUp ${esc(state.version)}</h2><span class="badge">${state.update_configured?'Release channel configured':'Publisher not configured'}</span></div><p>You choose when to update. Downloads are checked against a signed release manifest. Each version has its own runtime; settings, accounts and history stay in your user folder.</p><div class="row"><button id="check-update" class="primary" ${!state.update_configured?'disabled':''}>Check for updates</button><button id="stage-update" ${!release?'disabled':''}>Download verified update</button></div><pre id="release-notes">${esc(release?.notes||state.update_configuration_error||'Check for a newer signed release.')}</pre><p class="hint">After downloading, exit and reopen the installed NextUp launcher. If preparation fails, it keeps the previous version. Once the update passes its component check, older app versions are removed automatically. The current version and one previous version are kept. Saved settings, linked accounts, queues and widgets stay in place. The Start menu’s Roll back last update shortcut returns to that previous release.</p></div><div class="panel"><h2>Open source, ready to grow</h2><p>MIT license. Queue rules, providers, Twitch integration, diagnostics, updater and interface are separate modules. Publisher instructions and a GitHub release workflow are included with the source.</p></div>`}
+function updates(){
+ const mode=state.settings.update_mode;
+ return `<section class="panel update-panel">
+ <div class="row between"><h2>NextUp ${esc(state.version)}</h2><span class="badge">${state.update_configured?'Signed updates':'Not configured'}</span></div>
+ <label for="update-mode">Update preference</label>
+ <select id="update-mode" ${!state.update_configured?'disabled':''}>
+ ${[['notify','Notify me'],['automatic','Automatic · install on next launch'],['manual','Manual checks only']].map(([v,t])=>`<option value="${v}" ${mode===v?'selected':''}>${t}</option>`).join('')}
+ </select>
+ <p id="update-help" class="hint"></p>
+ <div id="update-state" role="status"></div>
+ <div class="row"><button id="check-update">Check for updates</button>
+ <button id="stage-update" class="primary" hidden>Update now</button>
+ <button id="restart-update" class="primary" hidden>Restart now</button></div>
+ <p class="hint" id="update-restart-hint"></p>
+ <details id="update-details" hidden><summary>What’s new</summary><pre id="release-notes"></pre></details>
+ <p class="hint">Your settings, connections, queue and widgets stay in place. To undo an update, use Roll back last update in the Windows Start menu.</p></section>`
+}
+let updateAction='',laterKey='';
+function syncUpdates(){
+ const u=state.update;if(!u)return;
+ const mode=state.settings.update_mode,auto=mode==='automatic';
+ const downloading=u.downloading||updateAction==='stage';
+ const checking=u.checking||updateAction==='check';
+ const blocked=u.restart_blocker||'';
+ const toast=$('#update-toast');
+ const id=u.tag+':'+(u.ready?'ready':u.error?'failed':'available');
+ const show=location.pathname==='/'&&view!=='updates'&&u.tag&&mode!=='manual'&&laterKey!==id&&!checking;
+ const signature=show?[id,downloading,blocked,u.error,updateAction].join('|'):'';
+ if(toast.dataset.signature!==signature){
+   toast.dataset.signature=signature;toast.hidden=!show;
+   const action=u.ready?(blocked?'':'<button class="primary" data-update="restart">Restart now</button>'):downloading?'':'<button class="primary" data-update="stage">Update now</button>';
+   const title=u.ready?'Update ready':downloading?'Downloading update':u.error?'Update needs attention':'New version available';
+   toast.innerHTML=show?`<div class="update-copy">${uiIcon('updates')}<div><strong>${title}</strong> · ${esc(u.tag)}
+    <small>${u.ready?'Installs on your next launch.':downloading?'Checking the signed package…':u.error?esc(u.error):'Keep your settings and widgets.'}</small></div></div>
+    <div class="row">${action}<button data-nav="updates">Details</button><button data-update="later">Later</button></div>`:'';
+ }
+ if(!$('#update-mode'))return;
+ if(!updateAction)$('#update-mode').value=mode;
+ $('#update-help').textContent=mode==='manual'?'Only check when you ask.':(auto?'Download and verify in the background. Install when you next open NextUp.':'Show a notification before downloading anything.')+' Checks after startup and every six hours. No automatic restarts.';
+ $('#update-state').textContent=state.update_configuration_error||
+   (u.ready?'NextUp '+u.tag+' is verified. It will install on next launch.':
+   downloading?'Downloading and verifying NextUp '+u.tag+'…':
+   checking?'Checking for updates…':u.error||
+   (u.tag?'NextUp '+u.tag+' is available.':u.checked_at?'You’re up to date. Checked '+new Date(u.checked_at*1000).toLocaleString():'No checks yet this session.'));
+ $('#check-update').disabled=!state.update_configured||!!updateAction||u.ready||checking||downloading;
+ $('#stage-update').hidden=!u.tag||u.ready;
+ $('#stage-update').disabled=!!updateAction||checking||downloading;
+ $('#restart-update').hidden=!u.ready;
+ $('#restart-update').disabled=!!blocked||!!updateAction;
+ $('#update-restart-hint').textContent=u.ready?blocked:'';
+ $('#update-details').hidden=!u.notes;
+ if($('#release-notes').textContent!==u.notes)$('#release-notes').textContent=u.notes;
+}
+async function updateClick(action){
+ if(updateAction)return;
+ if(action==='later'){laterKey=$('#update-toast').dataset.signature.split('|')[0];syncUpdates();return}
+ if(action==='restart'){
+  if(typeof widgetDirty!=='undefined'&&widgetDirty){notice('Save your widget before restarting.',true);return}
+  if(!confirm('Restart NextUp now to install the verified update? Unsaved edits will be lost.'))return;
+ }
+ updateAction=action;syncUpdates();
+ try{
+  await api('update-'+action,{});
+  if(action==='restart'){notice('Restarting NextUp…');return}
+ }finally{
+  updateAction='';
+  if(action!=='restart')await refresh(false);
+  syncUpdates();
+ }
+}
 function youtubePlaylistPanel(){
  const c=state.settings,active=c.fallback_enabled&&c.fallback_provider==='youtube';
  return `<section class="panel"><h2>YouTube playlist</h2>
@@ -180,6 +249,7 @@ window.addEventListener('focus',()=>refresh(false).catch(()=>{}));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)document.querySelectorAll('[data-reveal]').forEach(b=>{document.querySelector('[name='+b.dataset.reveal+']').type='password';b.textContent='Show';b.setAttribute('aria-pressed','false')});else refresh(false).catch(()=>{})});
 
 document.addEventListener('click',async e=>{const b=e.target.closest('button,[data-nav]');if(!b)return;try{
+ if(b.dataset.update){await updateClick(b.dataset.update);return}
  if(await extraClick(b))return;
  if(b.dataset.reveal){const input=document.querySelector('[name='+b.dataset.reveal+']');const show=input.type==='password';input.type=show?'text':'password';b.textContent=show?'Hide':'Show';b.setAttribute('aria-pressed',String(show));return}
  if(b.id==='points-viewer-preset'){for(const r of Object.keys(state.settings.roles))document.querySelector('[name="'+r+'.request_method"]').value=r==='viewer'?'points':'both';notice('Preset selected. Click Save request rules to apply.');return}
@@ -223,8 +293,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,[da
  case 'audio-devices':{let d=await act('audio-devices',{});$('#audio-list').innerHTML='<pre>'+esc(JSON.stringify(d,null,2))+'</pre>';break}
  case 'overlay-tunnel':await act('overlay-tunnel',{},'Temporary HTTPS link ready below. Your permanent local OBS links are unchanged.');render();break;
  case 'export-diagnostics':download('nextup-diagnostics.json',await api('diagnostics'));break;
- case 'check-update':release=await act('update-check',{});render();break;
- case 'stage-update':if(confirm('Download and verify this update? You can apply it on the next launch.')){const d=await act('update-stage',{});notice(d.message)}break;
+ case 'check-update':await updateClick('check');break;
+ case 'stage-update':await updateClick('stage');break;
+ case 'restart-update':await updateClick('restart');break;
  }
  syncLive();
  }catch(e){notice(e.message,true)}});
@@ -256,12 +327,17 @@ document.addEventListener('submit',async e=>{e.preventDefault();let f=e.target,v
   case 'connections-form':await act('settings',v,'Connections saved. Connect the accounts, then start the bot.');break;
  case 'analyze-form':{const d=await act('analyze',v);$('#analysis').innerHTML=d.findings.map(x=>`<p><b>${esc(x.match)}</b> — ${esc(x.suggestion)}</p>`).join('');break}
  }}catch(e){notice(e.message,true)}});
-document.addEventListener('change',async e=>{try{switch(e.target.id){case 'settings-page':navigate(e.target.value);break;case 'allow-explicit':try{await act('settings',{block_explicit:!e.target.checked},'Explicit-song setting saved.')}catch(err){e.target.checked=!state.settings.block_explicit;throw err}break;case 'follow-spotify-playlist':await act('settings',{spotify_follow_current_playlist:e.target.checked},'Playlist mode saved.');render();break;case 'spotify-native-queue':try{await act('settings',{spotify_native_queue:e.target.checked},'Queue mode saved.');render()}catch(err){e.target.checked=!!state.spotify_queue?.enabled;throw err}break;case 'hide-playlist':await act('settings',{hide_playlist:e.target.checked});queueSignature='';render();break;case 'quick-requests':await act('settings',{requests_enabled:e.target.checked});break;case 'widget-branding':try{await act('settings',{widget_branding:e.target.checked},'Widget branding saved.')}catch(err){e.target.checked=state.settings.widget_branding;throw err}break;case 'widget-equalizer-style':await act('settings',{widget_equalizer_style:e.target.value});break;case 'widget-equalizer':await act('settings',{widget_equalizer:e.target.checked});break;case 'import-widget':await importWidget(e.target.files[0]);break;case 'theme':await act('settings',{theme:e.target.checked?'dark':'light'});break;case 'provider-mode':await act('settings',{provider_mode:e.target.value},'Source selection saved for the next song.');break;case 'device-select':await saveDevice(e.target);break;case 'playlist-select':document.querySelector('[name=id]').value=e.target.value;$('#playlist-form').requestSubmit();break;case 'log-file':if(e.target.files[0]){if(e.target.files[0].size>1000000)throw Error('Choose a log smaller than 1 MB.');document.querySelector('[name=text]').value=await e.target.files[0].text()}break;case 'tools':if(e.target.value==='exit'){if(confirm('Exit NextUp and stop its bot and playback?')){await api('exit',{});notice('NextUp is stopping. You can close this window.')}}else if(e.target.value)navigate(e.target.value);e.target.value='';break;case 'twitchMenu':if(e.target.value==='connections')navigate('connections');else if(e.target.value)await act('bot',{action:e.target.value});e.target.value='';break}}catch(e){notice(e.message,true)}});
+document.addEventListener('change',async e=>{try{switch(e.target.id){case 'update-mode':{
+  e.target.disabled=true;
+  try{await act('settings',{update_mode:e.target.value},'Update preference saved.')}
+  finally{e.target.disabled=false;e.target.value=state.settings.update_mode}
+  break;
+ }case 'settings-page':navigate(e.target.value);break;case 'allow-explicit':try{await act('settings',{block_explicit:!e.target.checked},'Explicit-song setting saved.')}catch(err){e.target.checked=!state.settings.block_explicit;throw err}break;case 'follow-spotify-playlist':await act('settings',{spotify_follow_current_playlist:e.target.checked},'Playlist mode saved.');render();break;case 'spotify-native-queue':try{await act('settings',{spotify_native_queue:e.target.checked},'Queue mode saved.');render()}catch(err){e.target.checked=!!state.spotify_queue?.enabled;throw err}break;case 'hide-playlist':await act('settings',{hide_playlist:e.target.checked});queueSignature='';render();break;case 'quick-requests':await act('settings',{requests_enabled:e.target.checked});break;case 'widget-branding':try{await act('settings',{widget_branding:e.target.checked},'Widget branding saved.')}catch(err){e.target.checked=state.settings.widget_branding;throw err}break;case 'widget-equalizer-style':await act('settings',{widget_equalizer_style:e.target.value});break;case 'widget-equalizer':await act('settings',{widget_equalizer:e.target.checked});break;case 'import-widget':await importWidget(e.target.files[0]);break;case 'theme':await act('settings',{theme:e.target.checked?'dark':'light'});break;case 'provider-mode':await act('settings',{provider_mode:e.target.value},'Source selection saved for the next song.');break;case 'device-select':await saveDevice(e.target);break;case 'playlist-select':document.querySelector('[name=id]').value=e.target.value;$('#playlist-form').requestSubmit();break;case 'log-file':if(e.target.files[0]){if(e.target.files[0].size>1000000)throw Error('Choose a log smaller than 1 MB.');document.querySelector('[name=text]').value=await e.target.files[0].text()}break;case 'tools':if(e.target.value==='exit'){if(confirm('Exit NextUp and stop its bot and playback?')){await api('exit',{});notice('NextUp is stopping. You can close this window.')}}else if(e.target.value)navigate(e.target.value);e.target.value='';break;case 'twitchMenu':if(e.target.value==='connections')navigate('connections');else if(e.target.value)await act('bot',{action:e.target.value});e.target.value='';break}}catch(e){notice(e.message,true)}});
 
 
 let queueSignature='',dragging=false;
 function applyColors(){if(!state)return;for(const k of Object.keys(themeDefaults)){document.body.style.removeProperty('--'+k)}for(const [k,v] of Object.entries(state.settings.theme_colors||{}))document.body.style.setProperty('--'+k,v)}
-function syncLive(){if(!state)return;const c=state.playback.starting||state.playback.current||state.queue.current;syncLivePlayer();const qsig=JSON.stringify(state.queue.items);if(qsig!==queueSignature&&!dragging){if($('#upcoming-panel'))$('#upcoming-panel').innerHTML=upcoming();if($('#popout-queue'))$('#popout-queue').innerHTML=state.queue.items.map((x,i)=>row(x,i)).join('')||'<p>No upcoming requests.</p>';if(view==='queue'){const panel=$('#queue-items');if(panel)panel.innerHTML=queueRows()}queueSignature=qsig;preparePanels()}syncPlaybackButtons();if($('#spotify-queue-status'))$('#spotify-queue-status').textContent=state.spotify_queue?.error||(state.spotify_queue?.following_playlist?'Following your active Spotify playlist · requests use Spotify’s queue':state.spotify_queue?.enabled?`${state.spotify_queue.sent} requests sent to Spotify · ${state.spotify_queue.uncertain} need checking`:'');if($('#fallback-status'))$('#fallback-status').textContent=state.settings.spotify_follow_current_playlist?(state.playback.following_spotify_playlist?'Following Spotify’s current playlist':'Start a playlist in Spotify to follow it'):state.playback.fallback_note||(state.playback.fallback_active?'Playing from your fallback playlist':state.settings.fallback_enabled?(!['mixed',state.settings.fallback_provider].includes(state.settings.provider_mode)?'Selected fallback platform is disabled by Playback source':'Playlist not checked yet — use Check saved playlist'):'Fallback is off');if($('#queue-count'))$('#queue-count').textContent=queueCounts();if($('#queue-playback-status'))$('#queue-playback-status').textContent=state.playback.status;document.querySelectorAll('.playback-error').forEach(el=>el.textContent=state.playback.error||'');progressSample={seconds:state.playback.starting?0:state.playback.progress,at:performance.now(),playing:state.playback.status==='Playing',duration:c?.track.duration||0};if(view==='widgets')widgetEditorSync()}
+function syncLive(){if(!state)return;syncUpdates();const c=state.playback.starting||state.playback.current||state.queue.current;syncLivePlayer();const qsig=JSON.stringify(state.queue.items);if(qsig!==queueSignature&&!dragging){if($('#upcoming-panel'))$('#upcoming-panel').innerHTML=upcoming();if($('#popout-queue'))$('#popout-queue').innerHTML=state.queue.items.map((x,i)=>row(x,i)).join('')||'<p>No upcoming requests.</p>';if(view==='queue'){const panel=$('#queue-items');if(panel)panel.innerHTML=queueRows()}queueSignature=qsig;preparePanels()}syncPlaybackButtons();if($('#spotify-queue-status'))$('#spotify-queue-status').textContent=state.spotify_queue?.error||(state.spotify_queue?.following_playlist?'Following your active Spotify playlist · requests use Spotify’s queue':state.spotify_queue?.enabled?`${state.spotify_queue.sent} requests sent to Spotify · ${state.spotify_queue.uncertain} need checking`:'');if($('#fallback-status'))$('#fallback-status').textContent=state.settings.spotify_follow_current_playlist?(state.playback.following_spotify_playlist?'Following Spotify’s current playlist':'Start a playlist in Spotify to follow it'):state.playback.fallback_note||(state.playback.fallback_active?'Playing from your fallback playlist':state.settings.fallback_enabled?(!['mixed',state.settings.fallback_provider].includes(state.settings.provider_mode)?'Selected fallback platform is disabled by Playback source':'Playlist not checked yet — use Check saved playlist'):'Fallback is off');if($('#queue-count'))$('#queue-count').textContent=queueCounts();if($('#queue-playback-status'))$('#queue-playback-status').textContent=state.playback.status;document.querySelectorAll('.playback-error').forEach(el=>el.textContent=state.playback.error||'');progressSample={seconds:state.playback.starting?0:state.playback.progress,at:performance.now(),playing:state.playback.status==='Playing',duration:c?.track.duration||0};if(view==='widgets')widgetEditorSync()}
 let progressSample={seconds:0,at:0,playing:false,duration:0};
 function animateProgress(){const p=progressSample,extra=p.playing?Math.min(5,(performance.now()-p.at)/1000):0,seconds=Math.min(p.duration,p.seconds+extra);document.querySelectorAll('[data-progress-fill]').forEach(e=>e.style.width=(p.duration?seconds/p.duration*100:0)+'%');document.querySelectorAll('[data-progress-time]').forEach(e=>e.textContent=time(seconds));requestAnimationFrame(animateProgress)}
 function restoreSections(){let saved={};try{saved=JSON.parse(localStorage.getItem('nextup-sections')||'{}')}catch{}document.querySelectorAll('details[data-collapse]').forEach(d=>{if(d.dataset.collapse in saved)d.open=saved[d.dataset.collapse]})}

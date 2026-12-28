@@ -2,7 +2,8 @@
 
 NextUp runs on your computer. This standalone build has no cloud account,
 membership, configuration-backup, usage-telemetry, advertising or recognition service.
-Network connections support Spotify, YouTube, Twitch and user-requested GitHub updates.
+Network connections support Spotify, YouTube, Twitch and GitHub updates.
+The installed launcher checks the public GitHub release list shortly after startup and every six hours by default. GitHub receives normal connection data such as your IP address, not account tokens, song history or settings. Choose Settings → Updates → Manual checks only to disable background requests. Automatic mode also downloads compatible update packages.
 The Ko-fi support button opens the project's public support page in your browser.
 
 Local data includes settings, OAuth tokens, API keys, queue entries, requester IDs,

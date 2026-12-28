@@ -24,6 +24,14 @@ def create(*a,**k):
         s.equalizer.unavailable=lambda:''
         s.equalizer.browser_peer=lambda:12345
     if '--redesign-fixture' in sys.argv:
+        async def check_update():
+            s.updater.release = {"tag":"20.0.0-beta.1", "notes":"Fixture release notes"}
+            return s.updater.release
+        async def stage_update():
+            s.updater.pending = s.updater.release["tag"]
+            return {"message":"Staged fixture"}
+        s.updater.check = check_update
+        s.updater.stage = stage_update
         s.twitch.identity={'user_id':'100'};s.twitch.broadcaster='100';s.twitch.prepare=AsyncMock()
         catalog_rewards=[{'id':'fixture-reward','title':'My Twitch SongRequest','cost':500,'is_user_input_required':True,'is_enabled':True,'is_paused':False}, {'id':'owned-reward','title':'Old NextUp request','cost':1000,'is_user_input_required':True,'is_enabled':True,'is_paused':False}, {'id':'no-text','title':'A reward without text','cost':100,'is_user_input_required':False,'is_enabled':True,'is_paused':False}]
         async def rewards_api(method,path,**kwargs):

@@ -12,7 +12,7 @@
 
 NextUp runs in its own desktop window. The Windows EXE installer includes its Python runtime, so streamers do not need to install Python or run command-line setup scripts.
 
-**Current source version:** `2.0.0-beta.66` · **Platform:** Windows x64 · **License:** MIT
+**Current source version:** `2.0.0-beta.67` · **Platform:** Windows x64 · **License:** MIT
 
 Use **Full** or **Compact** in the top bar to switch window layouts. Use the menu button to expand the sidebar.
 Published updates preserve settings and keep one previous version for rollback.
@@ -115,7 +115,12 @@ NextUp opens in its own window. Provider sign-in opens your browser. Minimizing 
 
 Settings, account connections, widgets and queue data live in `%LOCALAPPDATA%\NextUp\userdata`, separately from installed application versions.
 
-- **Updating NextUp:** close the app and run the newer installer normally. Do not uninstall or delete `userdata`. The installer updates the program and preserves your existing settings and account connections. Reauthorization may be necessary if a provider revokes a login or a future feature needs additional permissions.
+- **Updating NextUp:** from beta.67, choose **Settings → Updates** in the installed Windows launcher:
+  - **Notify me** (default): check shortly after launch and every six hours. Choose **Update now** to download and verify, **Details** for release notes, or **Later** to dismiss this notification for the session.
+  - **Automatic**: download and verify in the background, then apply at the next launch without running an installer. The app never restarts automatically during a stream.
+  - **Manual checks only**: check only when you click **Check for updates**.
+  - **Restart now** is optional after verification. Stop the bot and pause playback first. A verified pending update applies on the next launch even if you later change the preference.
+  - Coming from a configured beta.64–66 installation? Check for updates once, download the verified update and reopen NextUp. Older unconfigured versions need the new installer once. Keep your existing installation and `userdata`.
 - **First installation:** users connect their own accounts. No creator account is included.
 - **Legacy SongScout installations:** this standalone NextUp distribution does not import that separate application's saved account files automatically.
 

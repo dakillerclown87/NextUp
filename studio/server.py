@@ -330,9 +330,22 @@ class Studio:
                                for kind in ("now", "gradient", "queue")} if self.overlay_public else {},
             "diagnostics": self.diag.report(),
             "logs": self.diag.rows[-30:],
+            "update": {**self.updater.snapshot(),
+                       "restart_blocker": self.restart_blocker() if self.updater.pending else ""},
             "update_configured": not bool(self.updater.configuration_error),
             "update_configuration_error": self.updater.configuration_error,
         }
+
+    def restart_blocker(self):
+        if not self.desktop or not self.updater.bundled or os.name != "nt":
+            return "Reopen the installed launcher to finish updating."
+        if self.bot or self.conductor.lock.locked() or self.conductor.status not in (
+            "Stopped", "Paused", "Queue empty", "Needs attention"
+        ) or self.conductor.recovery:
+            return "Stop the bot and pause playback to restart now, or update on next launch."
+        if self.stop_event.is_set():
+            return "NextUp is closing."
+        return ""
 
     async def cleanup(self):
         await self.moderation.close()
@@ -472,7 +485,10 @@ async def api(req):
         selected_reward = None
         if b.get('reward_id') and b['reward_id'] != s.settings.value['reward_id']:
             selected_reward = await s.twitch.validate_reward(b['reward_id'])
+        old_mode = s.settings.value["update_mode"]
         s.settings.save(b)
+        if old_mode != s.settings.value["update_mode"]:
+            s.updater.wake.set()
         if "spotify_follow_current_playlist" in b:
             async with s.conductor.lock:
                 current = s.queue.state["current"]
@@ -721,15 +737,20 @@ async def api(req):
     elif op == "update-check":
         result = await s.updater.check()
     elif op == "update-stage":
-        if s.bot or s.queue.state["current"]:
-            raise ValueError(
-                "Stop the bot and finish playback before staging an update."
-            )
         try:
             result = await s.updater.stage()
         except Exception as e:
             s.diag.add("update_failed", type(e).__name__)
             raise
+    elif op == "update-restart":
+        if not s.updater.pending or s.updater.marker("pending") != s.updater.pending:
+            raise ValueError("No verified update is ready.")
+        blocker = s.restart_blocker()
+        if blocker:
+            raise ValueError(blocker)
+        from .restart_update import schedule
+        schedule(s.home)
+        s.stop_event.set()
     elif op == "desktop-popout":
         if s.desktop is None:
             raise ValueError("Open the popout in the desktop app.")
@@ -932,6 +953,8 @@ async def run(open_browser=True, on_ready=None, desktop=None):
                     print("Dashboard URL:", url)
                 print(f"[startup] NextUp local services ready in {time.perf_counter()-started:.2f}s")
                 s.background(s.equalizer.configure())
+                if desktop is not None:
+                    s.background(s.updater.watch(s.settings, s.diag))
                 await s.stop_event.wait()
             finally:
                 await s.cleanup()

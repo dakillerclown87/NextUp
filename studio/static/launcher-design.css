@@ -248,3 +248,19 @@ body[data-theme] .queue-preview-heading,.queue-preview-footer {padding:5px 12px}
  nav .nav-divider {margin-top:0}
 }
 @media(prefers-reduced-motion:reduce) {button,a{transition:none}}
+
+/* Keep update notifications independent of playback errors and editor redraws. */
+#update-toast:not([hidden]) {
+ position:fixed;z-index:180;top:68px;right:16px;width:min(360px,calc(100vw - 32px));
+ padding:15px 16px;border-radius:14px;background:var(--panel);border:1px solid var(--line);
+ border-top:2px solid var(--accent);box-shadow:0 12px 36px #0004;
+}
+#update-toast .update-copy {display:flex;align-items:flex-start;gap:10px;overflow-wrap:anywhere}
+#update-toast .ui-icon {color:var(--accent)}
+#update-toast small {display:block;font-size:13px;margin-top:4px;color:var(--muted)}
+#update-toast .row {gap:6px;margin-top:13px}
+#update-toast button {padding:7px 12px;font-size:13px}
+.update-panel select {display:block;width:min(100%,370px);margin:6px 0}
+.update-panel [hidden],#update-toast[hidden] {display:none!important}
+#update-state {border-top:1px solid var(--line);padding:14px 0;overflow-wrap:anywhere}
+#release-notes {font-family:inherit;line-height:1.55}

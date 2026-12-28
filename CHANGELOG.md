@@ -1,3 +1,10 @@
+## 2.0.0-beta.67
+
+- See a NextUp notification when a new compatible release is available. Choose Update now, Details or Later.
+- Settings → Updates now offers Notify me (default), Automatic and Manual checks only. Automatic downloads and verifies updates in the background, then installs at the next launch without running an installer.
+- Restart now is optional when the bot is stopped and playback is paused. Updates never force a restart mid-stream.
+- Preserve settings, linked accounts, queues, widgets and rollback. Avoid repeating a rolled-back automatic update.
+
 ## 2.0.0-beta.66
 
 - Keep the Widget Studio layer list and sidebar in place when editing, selecting and saving.
