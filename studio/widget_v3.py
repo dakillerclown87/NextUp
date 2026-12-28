@@ -60,7 +60,7 @@ def design(v):
         if v.get('transition')=='robot':raise ValueError('Choose an artwork layer for the robotic arm.')
         target=''
     robot={'target':target,'base_x':number(rb.get('base_x',w*.855),-w*4,w*4),'base_y':number(rb.get('base_y',h*.242),-h*4,h*4),'lift_x':number(rb.get('lift_x',w*.472),-w*4,w*4),'lift_y':number(rb.get('lift_y',-h*.615),-h*4,h*4),'rest_x':number(rb.get('rest_x',w*.819),-w*4,w*4),'rest_y':number(rb.get('rest_y',-h*.33),-h*4,h*4),'seconds':number(rb.get('seconds',4.7),.5,30),'metal':color(rb.get('metal','#a6b5c4')),'grip':color(rb.get('grip','#263442')),'accent':color(rb.get('accent','#9e7af5')),'mount':boolean(rb.get('mount',True))}
-    effects={'progress_color_source':choice(v.get('progress_color_source','custom'),('custom','artwork'))}
+    effects={'progress_color_source':choice(v.get('progress_color_source','custom'),('custom','artwork','neon'))}
     if 'progress_colors' in v:
         palette=v['progress_colors']
         if not isinstance(palette,list) or not 2<=len(palette)<=8:raise ValueError('Choose 2–8 progress colors.')

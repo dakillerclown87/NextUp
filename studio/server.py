@@ -433,6 +433,8 @@ async def api(req):
     elif op == "chrome-revoke":
         await s.chrome.revoke()
     elif op == "settings":
+        if b.get("provider_mode") == "youtube" and s.settings.value["spotify_follow_current_playlist"]:
+            b.setdefault("spotify_follow_current_playlist", False)
         if "spotify_follow_current_playlist" in b:
             s.conductor.reject_busy()
             if b["spotify_follow_current_playlist"] is True:
@@ -504,7 +506,9 @@ async def api(req):
             await asyncio.to_thread(s.desktop.set_compact, s.settings.value["compact_mode"])
         if s.desktop is not None and any(k in b for k in ("theme", "theme_colors")):
             await asyncio.to_thread(s.desktop.refresh_window_theme)
-        if any(k.startswith("fallback_") for k in b):
+        if any(k.startswith("fallback_") for k in b) or (
+            "provider_mode" in b and s.settings.value["fallback_enabled"]
+        ):
             s.conductor.fallback.invalidate()
             async def refresh_fallback_queue():
                 async with s.conductor.lock:

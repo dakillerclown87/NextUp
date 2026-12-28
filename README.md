@@ -12,7 +12,7 @@
 
 NextUp runs in its own desktop window. The Windows EXE installer includes its Python runtime, so streamers do not need to install Python or run command-line setup scripts.
 
-**Current source version:** `2.0.0-beta.65` · **Platform:** Windows x64 · **License:** MIT
+**Current source version:** `2.0.0-beta.66` · **Platform:** Windows x64 · **License:** MIT
 
 Use **Full** or **Compact** in the top bar to switch window layouts. Use the menu button to expand the sidebar.
 Published updates preserve settings and keep one previous version for rollback.
@@ -254,6 +254,10 @@ Up to 500 entries are loaded; unavailable videos and songs blocked by artist, du
 
 Queued requests are stored locally between launches. A previously playing managed request returns to the pending queue. NextUp does not automatically resume managed playback on launch; review the queue and use **Start / resume**. Spotify-native playback and tracks already submitted to Spotify remain subject to Spotify's own state.
 
+### YouTube playlist playback
+
+Open **Playlists → YouTube playlist**, paste a public or unlisted playlist link, select **YouTube only** or **Both sources**, and click **Save & use playlist**. This replaces Follow Spotify. **Save link only** stores the playlist without enabling fallback. Add your YouTube Data API key under Settings → Integrations and connect the player. Use Queue → Start / resume if stopped. The first 500 entries are checked for eligible Music videos; requests play first.
+
 ## Stream widgets
 
 1. Open **Stream widgets**.
@@ -364,6 +368,8 @@ Artist, track, length and known-explicit blocks still apply.
 Fallback troubleshooting: after saving, click **Check saved playlist** in Queue. This checks access and request rules without starting playback or changing the playlist position. Spotify's playlist-items endpoint requires ownership or collaborator access; following someone else's playlist is insufficient. If access fails, use a playlist you own or collaborate on, or reconnect the correct Spotify account. NextUp displays the HTTP error in the fallback panel. Saving enabled fallback retries an idle failed start; an explicit Pause remains paused.
 
 ### Widget studio
+
+In **Design**, select **Neon RGB · animated** in **Progress gradient → Color source** or **Equalizer → Equalizer colors**. Save the widget to apply it to OBS. After updating NextUp, refresh existing browser sources once to load the new renderer. Keep the same URL.
 
 Open **Stream widgets** to access Widget Studio. Use **Your widgets** or **Import JSON**, then select a layer. **Design** controls size, position, text, colors and equalizer settings. **Motion** controls animations and border lighting. **Canvas** controls background images, widget colors and dimensions. Choose **Library & OBS** for presets, audio sources and overlay setup.
 
