@@ -295,8 +295,8 @@ class Updater:
                 return
             if self.bundled:
                 metadata = json.loads((temp / "bundle.json").read_text())
-                if metadata.get("product", "nextup") != self.product or metadata.get("version") != info["version"]:
-                    raise ValueError("Bundle product mismatch.")
+                if metadata.get("product") != self.product or metadata.get("version") != info["version"]:
+                    raise ValueError("Bundle product or version mismatch.")
             # Updates cannot replace the publisher trust anchor.
             publisher = dict(self.publisher)
             write_private(temp / "publisher.json", publisher)
