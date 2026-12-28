@@ -65,8 +65,9 @@ async function testLiveWidgets(page,root,errors){
  await page.locator('#we-save-new').click();
  await page.waitForFunction(()=>!!widgetDraft.id&&!widgetDirty);
  const url=await page.evaluate(()=>state.widgets.now+'&preset_id='+widgetDraft.id);
- const obs=await page.context().newPage();
- obs.on('pageerror',e=>errors.push(e.message));
+ const obs=await page.context().browser().newPage();
+ await obs.route('https://preview.invalid/**',r=>r.fulfill({contentType:'image/png',body:fs.readFileSync(path.join(root,'studio/static/nextup-icon.png'))}));
+ obs.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
  obs.setDefaultTimeout(9500);
  await obs.emulateMedia({reducedMotion:'no-preference'});
  let phase=0,polls=0;
@@ -78,8 +79,9 @@ async function testLiveWidgets(page,root,errors){
    await route.fulfill({response,json:data});
    polls++;
  });
- await obs.goto(url);
- await obs.locator('.wv-arm').waitFor({state:'attached'});
+ const loaded=await obs.goto(url);
+ assert.equal(loaded.status(),200);
+ await obs.locator('.wv-arm').waitFor({state:'attached'}).catch(async err=>{console.error('Widget load',polls,await obs.locator('body').innerText());throw err});
  const sample=()=>[document.querySelector('.wv-gradient stop').getAttribute('stop-color'),document.querySelector('.wd-bars i').style.background];
  const frame=await obs.evaluate(sample);
  await obs.waitForFunction(old=>document.querySelector('.wv-gradient stop').getAttribute('stop-color')!==old[0]&&document.querySelector('.wd-bars i').style.background!==old[1],frame);
