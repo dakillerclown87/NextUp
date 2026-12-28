@@ -11,7 +11,7 @@ function widgetControls(){
  if(!widgetDraft||!$('#we-part'))return;
  if(widgetSelected==='background'&&!widgetHasBackground())widgetSelected=Object.keys(widgetDraft.elements)[0];
  syncStudioSelection();const bg=widgetSelected==='background',p=widgetPart();if(!p){for(const id of ['we-x','we-y','we-w','we-h','we-size','we-visible','we-font','we-weight','we-spacing','we-font-upload','we-font-remove'])$('#'+id).disabled=true;widgetAdvancedControls();return}
- if(bg){$('#we-part').value='background';for(const k of ['x','y','w','h'])$('#we-'+k).value=Math.round(p[k]*100)/100;$('#we-size').value='';}
+ if(bg){studioSelectLayer();for(const k of ['x','y','w','h'])$('#we-'+k).value=Math.round(p[k]*100)/100;$('#we-size').value='';}
  else widgetElementControls();
  for(const id of ['we-x','we-y','we-w','we-h','we-size','we-visible','we-font','we-weight','we-spacing','we-font-upload'])$('#'+id).disabled=bg;
  if(bg)$('#we-font-remove').disabled=true;

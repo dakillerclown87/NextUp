@@ -26,5 +26,72 @@ await page.getByText('Border lighting',{exact:true}).click();await page.locator(
 await page.locator('#studio-library').click();
 await page.locator('#studio-return').click();
 await page.locator('#widget-editor').evaluate(el=>el.scrollIntoView({block:'start'}));await page.screenshot({path:process.env.NEXTUP_WIDGET_SCREENSHOT||path.join(home,'studio.png')});
-await page.locator('#ws-import').setInputFiles(path.join(root,'docs/Automata-Gradient.json'));await page.waitForFunction(()=>widgetDraft.name.includes('Automata'));assert.equal(await page.locator('#we-preview .wv-gradient stop').count(),8);assert(Number(await page.locator('#we-preview .wv-progress-clip').getAttribute('width'))>0);await page.locator('#we-save-new').click();await page.waitForFunction(()=>!!widgetDraft.id&&!widgetDirty);await page.reload();await page.locator('#navigation [data-nav=widgets]').click();await page.locator('#ws-picker').selectOption('0');await page.waitForFunction(()=>widgetDraft.name.includes('Halo'));assert.equal(await page.evaluate(()=>widgetDraft.progress_colors[2]),'#22ffaa');assert.equal(await page.evaluate(()=>widgetDraft.id),id);await page.setViewportSize({width:760,height:800});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);console.log('PASS native JSON import → edit → save → export → reload, 2–8 gradient colors, border toggle, animation preview and compact viewport.');
+await page.locator('#ws-import').setInputFiles(path.join(root,'docs/Automata-Gradient.json'));await page.waitForFunction(()=>widgetDraft.name.includes('Automata'));assert.equal(await page.locator('#we-preview .wv-gradient stop').count(),8);assert(Number(await page.locator('#we-preview .wv-progress-clip').getAttribute('width'))>0);await page.locator('#we-save-new').click();await page.waitForFunction(()=>!!widgetDraft.id&&!widgetDirty);await page.reload();await page.locator('#navigation [data-nav=widgets]').click();await page.locator('#ws-picker').selectOption('0');await page.waitForFunction(()=>widgetDraft.name.includes('Halo'));assert.equal(await page.evaluate(()=>widgetDraft.progress_colors[2]),'#22ffaa');assert.equal(await page.evaluate(()=>widgetDraft.id),id);await page.setViewportSize({width:760,height:800});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await testLiveWidgets(page,root,errors);
+assert.deepEqual(errors,[]);console.log('PASS native JSON import → edit → save → export → reload, 2–8 gradient colors, border toggle, animation preview and compact viewport.');
 }finally{if(browser)await browser.close();if(proc){proc.kill('SIGINT');await new Promise(r=>{proc.once('exit',r);setTimeout(r,2000)})}fs.rmSync(home,{recursive:true,force:true})}})().catch(e=>{console.error(e);process.exitCode=1});
+
+async function testLiveWidgets(page,root,errors){
+ await page.setViewportSize({width:820,height:540});
+ await page.locator('#ws-import').setInputFiles(path.join(root,'docs/Automata-Gradient.json'));
+ await page.waitForFunction(()=>widgetDraft.name.includes('Automata'));
+ const pos=()=>page.evaluate(()=>{const {layer,side}=studioScroll();return [layer,side]});
+ await page.evaluate(()=>{
+   const select=document.querySelector('#we-part'),side=document.querySelector('.ws-controls');
+   select.scrollTop=select.scrollHeight;
+   side.scrollTop=145;
+ });
+ const before=await pos();
+ assert(before.every(x=>x>0));
+ await page.locator('#we-part').click({position:{x:45,y:195}});
+ assert.deepEqual(await pos(),before,'clicking a visible lower layer must preserve both scroll positions');
+ await page.evaluate(()=>widgetEditorMount());
+ assert.deepEqual(await pos(),before,'remount must preserve scroll');
+ await page.locator('#ws-color-source').selectOption('neon');
+ await page.locator('#wv-kind').selectOption('equalizer');
+ await page.locator('#wv-add').click();
+ await page.locator('#we-equalizer').evaluate(el=>el.closest('details').open=true);
+ await page.locator('#we-equalizer').check();
+ await page.locator('#we-equalizer-style').selectOption('bars');
+ await page.locator('#ws-eq-colors').selectOption('neon');
+ const width=page.locator('#we-w');
+ const stats=()=>page.locator('#we-preview .wd-bars').first().evaluate(g=>[g.children.length,g.firstElementChild.offsetWidth]);
+ await width.fill('160');
+ await page.waitForFunction(()=>document.querySelector('#we-preview .wd-bars')?.children.length===20||document.querySelector('#we-preview .wd-bars')?.children.length===21);
+ const small=await stats();
+ await width.fill('640');
+ await page.waitForFunction(()=>document.querySelector('#we-preview .wd-bars')?.children.length>70);
+ const wide=await stats();
+ assert(wide[0]>small[0]*3&&Math.abs(wide[1]-small[1])<=1);
+ await page.locator('#we-save-new').click();
+ await page.waitForFunction(()=>!!widgetDraft.id&&!widgetDirty);
+ const url=await page.evaluate(()=>state.widgets.now+'&preset_id='+widgetDraft.id);
+ const obs=await page.context().newPage();
+ obs.on('pageerror',e=>errors.push(e.message));
+ obs.setDefaultTimeout(9500);
+ await obs.emulateMedia({reducedMotion:'no-preference'});
+ let phase=0,polls=0;
+ // Use the actual overlay URL and saved preset. Only simulate provider timing.
+ await obs.route('**/state?*',async route=>{
+   const response=await route.fetch(),data=await response.json();
+   if(phase===1)data.current=null;
+   if(phase===2)data.current=data.items[0];
+   await route.fulfill({response,json:data});
+   polls++;
+ });
+ await obs.goto(url);
+ await obs.locator('.wv-arm').waitFor({state:'attached'});
+ const sample=()=>[document.querySelector('.wv-gradient stop').getAttribute('stop-color'),document.querySelector('.wd-bars i').style.background];
+ const frame=await obs.evaluate(sample);
+ await obs.waitForFunction(old=>document.querySelector('.wv-gradient stop').getAttribute('stop-color')!==old[0]&&document.querySelector('.wd-bars i').style.background!==old[1],frame);
+ assert.equal(await obs.locator('.wd-bars').first().getAttribute('data-eq-color-source'),'neon');
+ phase=1;
+ const start=polls;
+ for(let n=0;n<40&&polls<start+2;n++)await obs.waitForTimeout(100);
+ assert(polls>=start+2);
+ phase=2;
+ await obs.waitForFunction(()=>+document.querySelector('[data-arm=armGroup]').getAttribute('opacity')>.9&&document.querySelector('[data-arm=hand]').getAttribute('transform'));
+ await obs.waitForFunction(()=>document.querySelector('#widget').dataset.songTitle==='Neon Hearts'&&document.querySelector('#widget').dataset.transitionPhase==='idle');
+ assert.equal(await obs.locator('.wv-arm').count(),1);
+ await obs.close();
+ console.log('PASS: retained scroll, fixed-width bars, live neon colors and Automata arm across empty OBS polls.');
+}

@@ -40,6 +40,20 @@ const {chromium}=require('playwright'),{spawn}=require('child_process'),fs=requi
   await input.fill('https://youtu.be/lmnopqrstuv');await page.evaluate(()=>{const f=document.querySelector('#search-form');f.requestSubmit();f.requestSubmit()});
   await page.waitForFunction(()=>document.querySelector('#search-form [name=text]').disabled);await done();assert.equal(submissions,1);
   await page.locator('#navigation [data-nav=home]').click();assert.equal(await page.locator('#search-results .songrow').count(),0);assert.equal(await input.inputValue(),'');
+  await page.locator('#navigation [data-nav=queue]').click();
+  await page.locator('#follow-spotify-playlist').check();
+  await page.waitForFunction(()=>state.settings.spotify_follow_current_playlist);
+  await page.locator('#navigation [data-nav=playlists]').click();
+  const form=page.locator('#youtube-playlist-form');
+  await form.locator('input[name=fallback_youtube_playlist]').fill('https://music.youtube.com/playlist?list=PLtestOnlyYoutube123');
+  await form.locator('[name=provider_mode]').selectOption('youtube');
+  await form.locator('[value=use]').click();
+  await page.waitForFunction(()=>state.settings.provider_mode==='youtube'&&state.settings.fallback_enabled);
+  await page.reload();
+  await page.locator('#navigation [data-nav=playlists]').click();
+  assert.equal(await form.locator('input[name=fallback_youtube_playlist]').inputValue(),'PLtestOnlyYoutube123');
+  assert.equal(await form.locator('[name=provider_mode]').inputValue(),'youtube');
+  assert.deepEqual(await page.evaluate(()=>[state.settings.fallback_provider,state.settings.spotify_follow_current_playlist,state.settings.spotify_native_queue]),['youtube',false,false]);
   assert.deepEqual(errors,[]);console.log('PASS: Home unrated YouTube with review enabled, no second approval, mixed native mode, YouTube fallback settings, Spotify → YouTube direct links, link/provider mismatch, name-search selection, cleared stale results, visible invalid-link error, and duplicate-submit guard in real launcher UI + local API.');
  }finally{if(browser)await browser.close();if(proc){proc.kill('SIGINT');await new Promise(r=>{proc.once('exit',r);setTimeout(r,2000)})}fs.rmSync(home,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});

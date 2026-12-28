@@ -71,8 +71,8 @@ def preset(value):
             "equalizer":value["equalizer"], "equalizer_style":equalizer_style(value.get("equalizer_style", "bars")), "colors":colors(value.get("colors", {})), "equalizer_response":equalizer_response(value.get("equalizer_response", {}))}
 
     source = value.get("equalizer_color_source", "custom")
-    if source not in ("custom", "artwork"):
-        raise ValueError("Choose custom or album artwork equalizer colors.")
+    if source not in ("custom", "artwork", "neon"):
+        raise ValueError("Choose custom, album artwork or neon RGB equalizer colors.")
     result["equalizer_color_source"] = source
     if "label" in value:
         label = value["label"]

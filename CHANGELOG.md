@@ -1,3 +1,10 @@
+## 2.0.0-beta.66
+
+- Keep the Widget Studio layer list and sidebar in place when editing, selecting and saving.
+- Choose animated Neon RGB separately for progress bars and equalizers. Wider bar and LED layers fit more columns instead of stretching them.
+- Keep Automata's previous record through gaps in the OBS playback feed so the arm can change records on the next track.
+- Save a YouTube playlist from Playlists, choose YouTube only or Both sources, and switch away from Follow Spotify without entering a Spotify playlist.
+
 ## 2.0.0-beta.65
 
 - Switch between Full and Compact from the launcher toolbar. Home now places the request queue below the player, with quick access to Add song, playback source and request controls.

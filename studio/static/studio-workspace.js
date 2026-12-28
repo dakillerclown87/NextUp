@@ -4,6 +4,26 @@ const studioLocks=new Set();
 const studioHistory={past:[],future:[],snapshot:null};
 let studioZoom=1,studioObserver,studioTab='design';
 
+// Both the layer selector and its parent scroll independently in Compact.
+function studioScroll(){
+ const list=$('#we-part'),side=$('.ws-controls');
+ if(!list||!side)return null;
+ return {layer:list.scrollTop,side:side.scrollTop,inspector:$('.studio-inspector').scrollTop};
+}
+function restoreStudioScroll(pos){
+ const list=$('#we-part'),side=$('.ws-controls');
+ if(!pos||!list||!side)return;
+ list.scrollTop=pos.layer;
+ side.scrollTop=pos.side;
+ $('.studio-inspector').scrollTop=pos.inspector;
+}
+function studioSelectLayer(){
+ const list=$('#we-part');
+ if(list.value===widgetSelected)return;
+ const pos=studioScroll();
+ list.value=widgetSelected;
+ restoreStudioScroll(pos);
+}
 function composeStudio(root){
   const find=s=>root.querySelector(s);
   const layout=find('.ws-layout'), side=find('.ws-controls'), work=find('.ws-workspace');
@@ -115,7 +135,8 @@ function studioInspect(tab){
   const inspector=$('.studio-inspector');
   inspector.dataset.tab=tab;
   inspector.querySelectorAll('[data-inspect]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.inspect===tab)));
-  inspector.scrollTop=0;
+  if(inspector.dataset.lastTab!==tab)inspector.scrollTop=0;
+  inspector.dataset.lastTab=tab;
 }
 function studioFit(){
   const host=$('#we-preview'),plane=$('.studio-plane');
