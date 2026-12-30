@@ -32,20 +32,31 @@ class SpotifyContinuation:
         """Remember a return point, without importing the playlist or starting it."""
         c = self.c
         uri = (data.get('context') or {}).get('uri', '')
-        if not re.fullmatch(r'spotify:playlist:[A-Za-z0-9]{22}', uri):
+        if not re.fullmatch(r'spotify:playlist:[A-Za-z0-9]{22}', uri or ''):
             return False
         configured = c.queue.settings.value.get('spotify_device')
         if configured and (data.get('device') or {}).get('id') != configured:
             return False
-        track = Spotify.track(data.get('item') or {})
+        try:
+            track = Spotify.track(data.get('item') or {})
+        except (ValueError, KeyError, TypeError):
+            # An ad, episode or local file isn't a playlist anchor.
+            return False
         upcoming = await c.spotify.api('GET', 'me/player/queue')
         entries = upcoming.get('queue') or []
         requests = [x['track'] for x in c.queue.state['items'] if not x.get('fallback')
                     and x['track']['provider'] == 'spotify']
-        entry = next((x for x in entries if not any(Spotify.matches_track(x, t) for t in requests)), None)
-        if not entry and not self.follow_current:
+        target = None
+        for entry in entries:
+            if not isinstance(entry, dict) or any(Spotify.matches_track(entry, t) for t in requests):
+                continue
+            try:
+                target = Spotify.track(entry)
+                break
+            except (ValueError, KeyError, TypeError):
+                continue
+        if not target and not self.follow_current:
             return False
-        target = Spotify.track(entry) if entry else None
         self.context = {'uri': uri, 'return_track': target,
                         'shuffle': data.get('shuffle_state', False),
                         'repeat': data.get('repeat_state', 'off'),
@@ -67,7 +78,7 @@ class SpotifyContinuation:
         async with asyncio.timeout(12):
             data = await c.spotify.api('GET', 'me/player')
             uri = (data.get('context') or {}).get('uri', '')
-            if not data.get('is_playing') or not re.fullmatch(r'spotify:playlist:[A-Za-z0-9]{22}', uri):
+            if not data.get('is_playing') or not re.fullmatch(r'spotify:playlist:[A-Za-z0-9]{22}', uri or ''):
                 return
             await self.capture_context(data)
 

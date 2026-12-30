@@ -99,11 +99,18 @@ async def request(session, method, url, **kwargs):
                     }.get(r.status, "Check Diagnostics.")
                 )
                 e.status = r.status
+                if r.status == 429:
+                    try:
+                        e.retry_after = max(1, int(r.headers.get("Retry-After", "30")))
+                    except (ValueError, TypeError, OverflowError):
+                        e.retry_after = 30
                 e.code = (
                     data.get("message", data.get("error", ""))
                     if isinstance(data, dict)
                     else ""
                 )
+                if isinstance(e.code, dict):
+                    e.quota = e.code.get("reason") == "QUOTA_EXCEEDED"
                 raise e
             return data
     except (aiohttp.ClientError, asyncio.TimeoutError):
@@ -239,7 +246,7 @@ class Spotify:
             "duration": t["duration_ms"] / 1000,
             "explicit": t.get("explicit"),
             "url": "https://open.spotify.com/track/" + t["id"],
-            "art": next(iter(t.get("album", {}).get("images", [])), {}).get("url", ""),
+            "art": next(iter((t.get("album") or {}).get("images") or []), {}).get("url", ""),
         }
 
     async def resolve(self, ident):

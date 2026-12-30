@@ -590,6 +590,8 @@ async def api(req):
             s.queue.state["fallback_cursors"] = {k:v for k,v in s.queue.state.get("fallback_cursors", {}).items() if not k.startswith("spotify:")}
             s.queue.save()
         s.vault.put(provider, None)
+        if provider == "spotify":
+            s.conductor.poll_warning = ""
     elif op == "devices":
         result = await s.spotify.api("GET", "me/player/devices")
     elif op in ("search", "song-input"):
@@ -772,6 +774,8 @@ async def api(req):
 async def callback(req):
     s = req.app[STUDIO_KEY]
     await s.spotify.callback(req.query.get("code", ""), req.query.get("state", ""))
+    if not s.conductor.poll_limited:
+        s.conductor.poll_retry_at = 0
     return web.Response(
         text="<h2>Spotify connected</h2><p>Return to your NextUp window. You can close this tab.</p>",
         content_type="text/html",

@@ -21,7 +21,7 @@ FIXES = {
     "spotify_pause_unconfirmed": "Spotify did not confirm pause. The handoff was stopped to avoid overlapping audio.",
     "spotify_repeat_unconfirmed": "Spotify did not confirm Repeat off. Turn Repeat off in Spotify, then retry the queue.",
     "playback_failed": "Check Spotify Premium and active device; for YouTube, open the player and enable playback. Reconnect the affected account.",
-    "spotify_poll": "Check network, Spotify account access, and the selected playback device.",
+    "spotify_poll": "See Recent events: 401 means reconnect Spotify; 403 means check app access and permissions; 429 means wait for Spotify’s limit to reset. For a timeout, check the network.",
     "external_playback": "Playback was changed outside NextUp. Stop the other playback and use Resume or Skip.",
     "twitch_connection": "Reconnect Twitch. Check Client ID and channel login. The broadcaster must authorize channel-point scopes.",
     "points_connection": "Sign in as the channel owner, refresh rewards and select the correct reward ID. Enable viewer text input and start the bot.",
