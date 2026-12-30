@@ -176,6 +176,16 @@ const syncSetup = (() => {
     if (location.pathname!=='/') return;
     const limit = state.spotify_limit;
     const banner = $('#spotify-wait'), retry = banner.querySelector('button');
+    if (!limit && !banner.hidden) {
+      // A search/device action may also have raised a persistent 429 notice.
+      const isLimit = msg => /^Spotify (rate limit reached|quota exceeded) \(HTTP 429\)/.test(msg);
+      if (isLimit(songMessage)) {
+        songMessage = '';
+        songError = false;
+        if ($('#song-status')) $('#song-status').textContent = '';
+      }
+      if (isLimit($('#notice').textContent)) notice('');
+    }
     banner.hidden = !limit;
     banner.querySelector('span').textContent = limitText(limit);
     retry.hidden = !limit?.manual || !!limit.seconds;

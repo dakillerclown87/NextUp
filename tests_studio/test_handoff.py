@@ -60,6 +60,18 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.c.enabled = False
         self.assertEqual(self.c.poll_delay(), 2)
 
+    async def test_frozen_player_does_not_keep_triggering_fast_boundary_probes(self):
+        self.activate()
+        self.c.progress = 199.9
+        self.assertEqual(self.c.poll_delay(), .1)
+        for _ in range(5):
+            self.c.progress = 199.9
+            self.assertEqual(self.c.poll_delay(), 2)
+        self.c.progress = 10
+        self.assertEqual(self.c.poll_delay(), 2)
+        self.c.progress = 199.9
+        self.assertEqual(self.c.poll_delay(), .1)
+
     async def test_pause_failure_retains_current_and_does_not_start_youtube(self):
         from test_core import track, user
         current = self.activate()

@@ -85,6 +85,7 @@ class Conductor:
         self.poll_warning = ''
         self.poll_retry_at = 0
         self.poll_limited = False
+        self.boundary_probe = None
 
     @property
     def progress(self):
@@ -133,7 +134,8 @@ class Conductor:
         # Nonrecoverable failures require a manual Resume/Start.
         self.enabled = False
         self.status = "Needs attention"
-        self.error = str(error)
+        self.error = ("Playback was interrupted by Spotify's limit. Check the queue and resume when ready."
+                      if getattr(error, "code", None) == "spotify_limit" else str(error))
         self.diag.add(
             error.code if isinstance(error, PlaybackStateError) else "playback_failed",
             type(error).__name__,
@@ -655,8 +657,16 @@ class Conductor:
             # Only tighten polling around a managed song boundary. External
             # Spotify playback retains the normal API request rate.
             remaining = current["track"]["duration"] - self.progress
-            # Never spin at 10 Hz if the player freezes near the boundary.
-            return max(0.5, min(2, remaining - 0.3)) if remaining > 0.4 else 2
+            # Keep the fast handoff check. If the same song is stuck at
+            # the end, don't poll it at 10 Hz indefinitely.
+            if remaining <= 0.4:
+                if self.boundary_probe == current["id"]:
+                    return 2
+                self.boundary_probe = current["id"]
+            else:
+                self.boundary_probe = None
+            return max(0.1, min(2, remaining - 0.3))
+        self.boundary_probe = None
         return 2
 
     def poll_failure(self, error, failures, step):

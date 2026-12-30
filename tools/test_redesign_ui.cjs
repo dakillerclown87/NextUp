@@ -32,10 +32,11 @@ await nextStep.click();
 await setup.waitFor({state:'detached'});
 await page.reload();await page.locator('.listening-card h2').waitFor();
 assert.equal(await setup.count(),0);
-await page.evaluate(()=>{
+const waitLabel=await page.evaluate(()=>{
   state.spotify_limit={seconds:125,manual:false,quota:false};syncSetup();
+  return document.querySelector('#spotify-wait').innerText;
 });
-assert.match(await page.locator('#spotify-wait').innerText(),/00:02:05/);
+assert.match(waitLabel,/00:02:05/);
 await page.evaluate(()=>refresh(false));
 assert.equal(await page.locator('#spotify-wait').isVisible(),false);
 await page.locator('#full-toggle').click();
