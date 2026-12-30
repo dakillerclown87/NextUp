@@ -17,6 +17,18 @@ def limited(quota=False, wait=75):
 
 
 class SetupTests(unittest.IsolatedAsyncioTestCase):
+    def test_poll_preference_upgrade_persistence_and_invalid_value(self):
+        with tempfile.TemporaryDirectory() as home:
+            path = Path(home) / "studio.json"
+            path.write_text('{"channel":"test_channel"}')
+            settings = Settings(path)
+            self.assertEqual(settings.value["spotify_poll_mode"], "balanced")
+            settings.save({"spotify_poll_mode": "saver"})
+            with self.assertRaises(ValueError):
+                settings.save({"spotify_poll_mode": "unsafe"})
+            self.assertEqual(Settings(path).value["spotify_poll_mode"], "saver")
+            self.assertEqual(Settings(path).value["channel"], "test_channel")
+
     async def test_only_new_profiles_are_fresh(self):
         with tempfile.TemporaryDirectory() as home:
             first = Studio(Mock(), home)

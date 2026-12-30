@@ -292,7 +292,9 @@ Share the review link and code privately. Codes are single-use and expire after 
 
 ## Troubleshooting
 
-**Spotify usage:** Settings → Diagnostics → Spotify Web API counts attempts from this running instance by category, excluding local status updates and calls blocked before transmission. Counts reset when you exit. After three stable samples, playback checks normally run every five seconds (ten with no player). A change made directly in Spotify may take that interval plus network time to appear. NextUp checks more often during transitions.
+**Spotify usage:** Settings → Diagnostics → Spotify Web API counts attempts from this running instance by category, excluding local status updates and calls blocked before transmission. Counts reset when you exit. Choose **Settings → Integrations → Spotify → Spotify playback checks**. Performance checks every 2 seconds, Balanced (default) every 5, and API Saver every 10 during steady playback. Changes save immediately. NextUp checks more often near song transitions, and the progress display advances locally between checks.
+
+After 10 consecutive unchanged paused or idle checks, NextUp waits 20 seconds between checks. After 20 it waits 60 seconds. Starting music directly in Spotify after extended inactivity may take up to a minute plus network time to appear. NextUp controls still send commands immediately when Spotify is available.
 
 **Spotify HTTP 429:** Stay signed in and let the countdown finish. NextUp pauses Spotify API calls together, including searches and playlist imports, and remembers the cooldown across restarts. Normal monitoring resumes automatically after a temporary limit. A quota response or four consecutive limits pauses automatic retries. Once the countdown ends, use **Check Spotify** for a single read-only device check. If a request or playback action failed, check your queue before retrying it. NextUp does not automatically resubmit a failed add.
 

@@ -1,7 +1,7 @@
 ## 2.0.0-beta.67
 
 - Guide new desktop profiles through music sources, Twitch and request setup once. Existing profiles skip the guide.
-- Reduce steady playback checks to every five seconds and inactive checks to every ten. Keep fast handoffs and show Spotify usage by category in Diagnostics.
+- Choose Performance (2s), Balanced (5s, default) or API Saver (10s) in Spotify settings. All three slow to 60s after extended inactivity, keep fast handoffs and show Spotify usage by category in Diagnostics.
 - Respect Spotify's Retry-After across the app and restarts. Show a countdown, stop on quota exhaustion or repeated limits, and reuse a single playback sample during playlist discovery.
 
 - Show Spotify access, connection and rate-limit errors separately, preserve the queue when reconnecting, and clear stale playback warnings after recovery.

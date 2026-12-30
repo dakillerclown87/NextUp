@@ -16,6 +16,7 @@ HOME = Path(
 )
 DATA = HOME / "userdata"
 ROLES = ("viewer", "tier1", "tier2", "tier3", "vip", "mod", "broadcaster")
+SPOTIFY_POLL_SECONDS = {"performance": 2, "balanced": 5, "saver": 10}
 DEFAULTS = {
     "theme": "dark",
     "compact_mode": True,
@@ -36,6 +37,7 @@ DEFAULTS = {
     "votes_required": 3,
     "queue_limit": 100,
     "hide_playlist": True,
+    "spotify_poll_mode": "balanced",
     "spotify_client_id": "",
     "spotify_device": "",
     "spotify_device_name": "",
@@ -109,6 +111,8 @@ def validate(raw):
     ]:
         if type(c[k]) is not int or not lo <= c[k] <= hi:
             raise ValueError(f"{k} must be {lo}–{hi}.")
+    if not isinstance(c["spotify_poll_mode"], str) or c["spotify_poll_mode"] not in SPOTIFY_POLL_SECONDS:
+        raise ValueError("Choose Performance, Balanced or API Saver for Spotify.")
     if c["update_mode"] not in ("manual", "notify", "automatic"):
         raise ValueError("Invalid update preference.")
     if c["theme"] not in ("light", "dark") or c["provider_mode"] not in (

@@ -496,7 +496,10 @@ async def api(req):
         if b.get('reward_id') and b['reward_id'] != s.settings.value['reward_id']:
             selected_reward = await s.twitch.validate_reward(b['reward_id'])
         old_mode = s.settings.value["update_mode"]
+        previous_source = s.settings.value["provider_mode"]
         s.settings.save(b)
+        if previous_source != s.settings.value["provider_mode"] or "spotify_follow_current_playlist" in b:
+            s.conductor.quiet_samples = 0
         if old_mode != s.settings.value["update_mode"]:
             s.updater.wake.set()
         if "spotify_follow_current_playlist" in b:
@@ -604,6 +607,7 @@ async def api(req):
             s.conductor.poll_warning = ""
     elif op == "devices":
         result = await s.spotify.check_devices()
+        s.conductor.quiet_samples = 0
         if s.conductor.poll_limited:
             s.conductor.poll_retry_at = 0
             s.conductor.poll_limited = False
@@ -789,6 +793,7 @@ async def api(req):
 async def callback(req):
     s = req.app[STUDIO_KEY]
     await s.spotify.callback(req.query.get("code", ""), req.query.get("state", ""))
+    s.conductor.quiet_samples = 0
     if not s.conductor.poll_limited:
         s.conductor.poll_retry_at = 0
     return web.Response(

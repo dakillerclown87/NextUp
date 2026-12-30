@@ -59,6 +59,13 @@ for(const scenario of [
 ]){ytScenario=scenario;await page.evaluate(()=>refresh(false));assert.equal(await yt.locator('small').innerText(),scenario.label);assert.equal(await yt.getAttribute('data-connected'),String(scenario.connected));}
 await yt.click();await page.locator('#youtube-integration').waitFor();assert.equal(await page.locator('#settings-page').inputValue(),'connections');assert(await page.locator('#youtube-integration').isVisible());
 await page.unroute('**/api/state');await page.evaluate(()=>refresh(false));
+const pollPicker=page.locator('#spotify-poll-mode');
+assert.equal(await pollPicker.inputValue(),'balanced');
+for(const mode of ['saver','performance','balanced']){
+  await pollPicker.selectOption(mode);
+  await page.waitForFunction(value=>state.settings.spotify_poll_mode===value && !document.querySelector('#spotify-poll-mode').disabled,mode);
+  assert.equal((await page.evaluate(()=>api('state'))).settings.spotify_poll_mode,mode);
+}
 await page.locator('#navigation [data-nav=home]').click();
 await api('settings',{compact_mode:false});await page.waitForFunction(()=>document.body.dataset.compact==='false');
 await page.waitForFunction(()=>document.querySelector('#version').textContent.length>2);assert.equal(await page.evaluate(()=>scrollY),0);await page.screenshot({path:path.join(root,'build/NextUp-Redesign-Preview.png'),fullPage:false});

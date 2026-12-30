@@ -3,6 +3,7 @@
 import asyncio, time, secrets
 from .providers import Spotify, PlaybackStateError, ServiceError
 from .native_queue import NativeQueue
+from .settings import SPOTIFY_POLL_SECONDS
 from .fallback import FallbackPlaylist
 from .spotify_continuation import SpotifyContinuation
 from .playlist_sync import PlaylistSync
@@ -90,9 +91,19 @@ class Conductor:
         self.last_sample_id = None
 
     @property
+    def spotify_interval(self):
+        mode = self.queue.settings.value.get("spotify_poll_mode", "balanced")
+        return SPOTIFY_POLL_SECONDS.get(mode, 5)
+
+    @property
     def progress(self):
-        extra = min(5, max(0, time.monotonic() - self._progress_at)) if self.status == "Playing" else 0
         current = self.display_current()
+        # Interpolate locally between Spotify samples, but stop extrapolating
+        # during a long outage. YouTube has its own progress events.
+        cap = 5
+        if current and current["track"].get("provider") == "spotify":
+            cap = max(cap, self.spotify_interval + 1)
+        extra = min(cap, max(0, time.monotonic() - self._progress_at)) if self.status == "Playing" else 0
         duration = current["track"]["duration"] if current else 0
         return min(duration, self._progress + extra) if duration else 0
 
@@ -555,18 +566,18 @@ class Conductor:
         if c and not self.playlist_sync.usable(data):
             self.quiet_samples = 0
             return
-        sample_id = (c and c["id"], item_id, bool(data.get("is_playing")))
+        playing = data.get("is_playing") is True
+        sample_id = (c and c["id"], item_id, playing, None if playing else data.get("progress_ms"))
         if sample_id != self.last_sample_id:
             self.quiet_samples = 0
         self.last_sample_id = sample_id
-        self.quiet_samples = min(3, self.quiet_samples + 1)
+        self.quiet_samples = min(20, self.quiet_samples + 1)
         self.spotify.remember_device(data)
         if await self.continuation.poll(c, data):
             return
         c = self.queue.state["current"]
         item = data.get("item") or {}
         progress = max(0, (data.get("progress_ms") or 0) / 1000)
-        playing = data.get("is_playing") is True
         # Do not hide the startup failure with a subsequent empty/paused poll.
         if self.error and not self.enabled and not playing:
             return
@@ -665,14 +676,19 @@ class Conductor:
         current = self.queue.state["current"]
         stable = (self.quiet_samples >= 3 and not self.playlist_sync.candidate
                   and self.last_sample_id[0] == (current and current["id"]))
-        if stable and self.status in ("Stopped", "Queue empty", "Waiting for Spotify playlist") and not current:
-            return 10
-        if stable and self.status == "Paused":
-            return 5
+        interval = self.spotify_interval
+        idle = self.status == "Paused" or (not current and self.status in (
+            "Stopped", "Queue empty", "Waiting for Spotify playlist"))
+        if stable and idle and not self.last_sample_id[2]:
+            # Count consecutive unchanged samples, never elapsed UI ticks.
+            if self.quiet_samples >= 20:
+                return 60
+            if self.quiet_samples >= 10:
+                return 20
+            return max(5, interval) if self.status == "Paused" else 10
         if (self.enabled and self.status == "Playing"
                 and current and current["track"]["provider"] == "spotify"):
-            # Local progress interpolation covers five seconds. Wake early
-            # for a real playback sample before a predicted transition.
+            # Stay on fast checks near handoffs even with API Saver.
             remaining = current["track"]["duration"] - self.progress
             # Keep the fast handoff check. If the same song is stuck at
             # the end, don't poll it at 10 Hz indefinitely.
@@ -682,11 +698,13 @@ class Conductor:
                 self.boundary_probe = current["id"]
             else:
                 self.boundary_probe = None
-            interval = 5 if stable and remaining > 8 else 2
+            if not stable or remaining <= max(8, interval + 3):
+                interval = 2
             return max(0.1, min(interval, remaining - 0.3))
         self.boundary_probe = None
         if stable and self.observed and self.status == "Playing":
-            return 5 if self.observed["track"]["duration"] - self.progress > 8 else 2
+            remaining = self.observed["track"]["duration"] - self.progress
+            return interval if remaining > max(8, interval + 3) else 2
         return 2
 
     def poll_failure(self, error, failures, step):
@@ -725,12 +743,14 @@ class Conductor:
             delay = self.poll_delay()
             # Recheck local state while waiting. Start/resume from NextUp
             # must not inherit the previous idle session's long interval.
-            before = (self.status, self.queue.state["current"], self.recovery)
+            before = (self.status, self.queue.state["current"], self.recovery, self.spotify_interval,
+                      self.quiet_samples)
             while delay > 2:
                 await asyncio.sleep(1)
                 delay -= 1
                 if (self.status != before[0] or self.queue.state["current"] is not before[1]
-                        or self.recovery is not before[2]):
+                        or self.recovery is not before[2] or self.spotify_interval != before[3]
+                        or self.quiet_samples != before[4]):
                     self.quiet_samples = 0
                     break
             else:

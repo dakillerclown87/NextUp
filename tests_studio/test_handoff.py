@@ -60,6 +60,19 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.c.enabled = False
         self.assertEqual(self.c.poll_delay(), 2)
 
+    async def test_saver_interpolates_and_still_checks_before_handoff(self):
+        self.activate()
+        self.q.settings.value["spotify_poll_mode"] = "saver"
+        for _ in range(3):
+            await self.c.poll_spotify(self.playback('a', seconds=100))
+        self.assertEqual(self.c.poll_delay(), 10)
+        self.c._progress_at -= 8
+        self.assertAlmostEqual(self.c.snapshot()["progress"], 108, delta=.5)
+        self.c.progress = 190
+        self.assertEqual(self.c.poll_delay(), 2)
+        self.c.progress = 199.8
+        self.assertEqual(self.c.poll_delay(), .1)
+
     async def test_frozen_player_does_not_keep_triggering_fast_boundary_probes(self):
         self.activate()
         self.c.progress = 199.9

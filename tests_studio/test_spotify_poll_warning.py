@@ -52,7 +52,9 @@ class SpotifyMonitorTests(unittest.IsolatedAsyncioTestCase):
         with patch("studio.playback.asyncio.sleep", new=clock):
             with self.assertRaises(asyncio.CancelledError):
                 await c.monitor()
-        self.assertTrue(355 <= c.spotify.api.await_count <= 365, c.spotify.api.await_count)
+        # First three checks at 2s, seven at 10s, ten at 20s, then 60s.
+        self.assertEqual(c.spotify.api.await_count, 75)
+        self.assertEqual(c.poll_delay(), 60)
         item = {"id": "b"*22, "name": "Song", "artists": [], "duration_ms": 210000, "album": {}}
         c.spotify.api.return_value = {"is_playing": True, "item": item, "progress_ms": 13000}
         await c.poll_spotify()
@@ -64,6 +66,45 @@ class SpotifyMonitorTests(unittest.IsolatedAsyncioTestCase):
         c.spotify.api.return_value["progress_ms"] = 206000
         await c.poll_spotify()
         self.assertEqual(c.poll_delay(), 2)
+
+    async def test_live_preset_change_wakes_idle_monitor(self):
+        c = self.player
+        for _ in range(20):
+            await c.poll_spotify({})
+        self.assertEqual(c.poll_delay(), 60)
+        elapsed = 0
+        async def switch_mode(seconds):
+            nonlocal elapsed
+            elapsed += seconds
+            if elapsed > 1:
+                raise asyncio.CancelledError()
+            c.queue.settings.value["spotify_poll_mode"] = "performance"
+        c.spotify.api.return_value = {}
+        with patch("studio.playback.asyncio.sleep", new=switch_mode):
+            with self.assertRaises(asyncio.CancelledError):
+                await c.monitor()
+        c.spotify.api.assert_awaited_once_with("GET", "me/player")
+        self.assertEqual(c.poll_delay(), 2)
+
+    async def test_paused_player_slows_down_and_restarts_for_each_preset(self):
+        c = self.player
+        item = {"id": "a"*22, "name": "Song", "artists": [], "duration_ms": 180000}
+        for mode, seconds in (("performance", 2), ("balanced", 5), ("saver", 10)):
+            c.queue.settings.value["spotify_poll_mode"] = mode
+            data = {"is_playing": False, "item": item, "progress_ms": 6000}
+            for _ in range(10):
+                await c.poll_spotify(data)
+            self.assertEqual(c.poll_delay(), 20)
+            for _ in range(10):
+                await c.poll_spotify(data)
+            self.assertEqual(c.poll_delay(), 60)
+            data["progress_ms"] = 10000
+            await c.poll_spotify(data)
+            self.assertEqual(c.poll_delay(), 2)
+            data["is_playing"] = True
+            for _ in range(3):
+                await c.poll_spotify(data)
+            self.assertEqual(c.poll_delay(), seconds)
 
     async def test_http_status_is_actionable_and_credential_free(self):
         c = self.player
