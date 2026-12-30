@@ -12,7 +12,7 @@
 
 NextUp runs in its own desktop window. The Windows EXE installer includes its Python runtime, so streamers do not need to install Python or run command-line setup scripts.
 
-**Current source version:** `2.0.0-beta.66` · **Platform:** Windows x64 · **License:** MIT
+**Current source version:** `2.0.0-beta.67` · **Platform:** Windows x64 · **License:** MIT
 
 Use **Full** or **Compact** in the top bar to switch window layouts. Use the menu button to expand the sidebar.
 Published updates preserve settings and keep one previous version for rollback.
@@ -100,6 +100,8 @@ The supplied beta does not include shared Spotify/Twitch developer credentials. 
 
 ## Installation
 
+**First launch:** The desktop setup guide walks you through Spotify, YouTube or both, Twitch and the chat command. Finish or skip it. It appears once per new local profile. Updating or reinstalling over saved data keeps your preferences. To change accounts later, use **Settings → Integrations**.
+
 **Clean distribution:** use the published installer or source archive. Do not upload your installed `userdata` folder. Release packaging excludes credentials, local settings, databases, private signing keys, and build caches. Users connect their own accounts after installation. The Ko-fi support link remains part of the app; it does not activate a membership.
 
 1. Open this repository's **Releases** page and download the published Windows installer, named `NextUp-Setup-<version>-x64.exe`.
@@ -115,7 +117,12 @@ NextUp opens in its own window. Provider sign-in opens your browser. Minimizing 
 
 Settings, account connections, widgets and queue data live in `%LOCALAPPDATA%\NextUp\userdata`, separately from installed application versions.
 
-- **Updating NextUp:** close the app and run the newer installer normally. Do not uninstall or delete `userdata`. The installer updates the program and preserves your existing settings and account connections. Reauthorization may be necessary if a provider revokes a login or a future feature needs additional permissions.
+- **Updating NextUp:** from beta.67, choose **Settings → Updates** in the installed Windows launcher:
+  - **Notify me** (default): check shortly after launch and every six hours. Choose **Update now** to download and verify, **Details** for release notes, or **Later** to dismiss this notification for the session.
+  - **Automatic**: download and verify in the background, then apply at the next launch without running an installer. The app never restarts automatically during a stream.
+  - **Manual checks only**: check only when you click **Check for updates**.
+  - **Restart now** is optional after verification. Stop the bot and pause playback first. A verified pending update applies on the next launch even if you later change the preference.
+  - Coming from a configured beta.64–66 installation? Check for updates once, download the verified update and reopen NextUp. Older unconfigured versions need the new installer once. Keep your existing installation and `userdata`.
 - **First installation:** users connect their own accounts. No creator account is included.
 - **Legacy SongScout installations:** this standalone NextUp distribution does not import that separate application's saved account files automatically.
 
@@ -284,6 +291,12 @@ Share the review link and code privately. Codes are single-use and expire after 
 **The label is not Twitch identity verification.** Access belongs to whoever successfully pairs with the code. It does not automatically confirm that person's Twitch username or moderator status.
 
 ## Troubleshooting
+
+**Spotify usage:** Settings → Diagnostics → Spotify Web API counts attempts from this running instance by category, excluding local status updates and calls blocked before transmission. Counts reset when you exit. Choose **Settings → Integrations → Spotify → Spotify playback checks**. Performance checks every 2 seconds, Balanced (default) every 5, and API Saver every 10 during steady playback. Changes save immediately. NextUp checks more often near song transitions, and the progress display advances locally between checks.
+
+After 10 consecutive unchanged paused or idle checks, NextUp waits 20 seconds between checks. After 20 it waits 60 seconds. Starting music directly in Spotify after extended inactivity may take up to a minute plus network time to appear. NextUp controls still send commands immediately when Spotify is available.
+
+**Spotify HTTP 429:** Stay signed in and let the countdown finish. NextUp pauses Spotify API calls together, including searches and playlist imports, and remembers the cooldown across restarts. Normal monitoring resumes automatically after a temporary limit. A quota response or four consecutive limits pauses automatic retries. Once the countdown ends, use **Check Spotify** for a single read-only device check. If a request or playback action failed, check your queue before retrying it. NextUp does not automatically resubmit a failed add.
 
 | Problem | Check |
 | --- | --- |

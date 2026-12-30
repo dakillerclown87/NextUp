@@ -20,6 +20,11 @@ class Studio:
         self.home = Path(home)
         self.data = self.home / "userdata"
         self.data.mkdir(parents=True, exist_ok=True)
+        # Check before the queue and widget key initialize the profile. These
+        # files survive in-place updates, even on versions without a wizard.
+        self.fresh_profile = not any((self.data / name).exists() for name in
+                                     ("studio.json", "accounts.json", "queue.sqlite3", "overlay-key.txt"))
+        self.show_setup = False
         self.settings = Settings(self.data / "studio.json")
         self.vault = Vault(self.data / "accounts.json")
         self.diag = Diagnostics(self.data / "logs/events.jsonl")
@@ -305,6 +310,9 @@ class Studio:
             "points": {"status": self.twitch.points_status, "error": self.twitch.points_error,
                        "reward": self.twitch.selected_reward},
             "settings": self.settings.public(),
+            "show_setup": self.show_setup,
+            "spotify_limit": self.spotify.limit.snapshot(),
+            "spotify_calls": dict(self.spotify.api_counts),
             "moderation": self.moderation.snapshot(),
             "queue": self.queue.snapshot(),
             "playback": self.conductor.snapshot(),
@@ -330,9 +338,22 @@ class Studio:
                                for kind in ("now", "gradient", "queue")} if self.overlay_public else {},
             "diagnostics": self.diag.report(),
             "logs": self.diag.rows[-30:],
+            "update": {**self.updater.snapshot(),
+                       "restart_blocker": self.restart_blocker() if self.updater.pending else ""},
             "update_configured": not bool(self.updater.configuration_error),
             "update_configuration_error": self.updater.configuration_error,
         }
+
+    def restart_blocker(self):
+        if not self.desktop or not self.updater.bundled or os.name != "nt":
+            return "Reopen the installed launcher to finish updating."
+        if self.bot or self.conductor.lock.locked() or self.conductor.status not in (
+            "Stopped", "Paused", "Queue empty", "Needs attention"
+        ) or self.conductor.recovery:
+            return "Stop the bot and pause playback to restart now, or update on next launch."
+        if self.stop_event.is_set():
+            return "NextUp is closing."
+        return ""
 
     async def cleanup(self):
         await self.moderation.close()
@@ -404,6 +425,8 @@ async def api(req):
     result = {}
     if op == "state":
         result = s.state()
+    elif op == "setup-seen":
+        s.show_setup = False
     elif op == "moderator-create":
         result = s.moderation.create(b)
     elif op == "moderator-revoke":
@@ -472,7 +495,13 @@ async def api(req):
         selected_reward = None
         if b.get('reward_id') and b['reward_id'] != s.settings.value['reward_id']:
             selected_reward = await s.twitch.validate_reward(b['reward_id'])
+        old_mode = s.settings.value["update_mode"]
+        previous_source = s.settings.value["provider_mode"]
         s.settings.save(b)
+        if previous_source != s.settings.value["provider_mode"] or "spotify_follow_current_playlist" in b:
+            s.conductor.quiet_samples = 0
+        if old_mode != s.settings.value["update_mode"]:
+            s.updater.wake.set()
         if "spotify_follow_current_playlist" in b:
             async with s.conductor.lock:
                 current = s.queue.state["current"]
@@ -574,8 +603,15 @@ async def api(req):
             s.queue.state["fallback_cursors"] = {k:v for k,v in s.queue.state.get("fallback_cursors", {}).items() if not k.startswith("spotify:")}
             s.queue.save()
         s.vault.put(provider, None)
+        if provider == "spotify":
+            s.conductor.poll_warning = ""
     elif op == "devices":
-        result = await s.spotify.api("GET", "me/player/devices")
+        result = await s.spotify.check_devices()
+        s.conductor.quiet_samples = 0
+        if s.conductor.poll_limited:
+            s.conductor.poll_retry_at = 0
+            s.conductor.poll_limited = False
+            s.conductor.poll_warning = ""
     elif op in ("search", "song-input"):
         text = b.get("text")
         if b.get("provider") not in ("spotify", "youtube") or not isinstance(text, str):
@@ -715,21 +751,27 @@ async def api(req):
             "findings": s.diag.report(),
             "events": s.diag.rows,
             "spotify_start": s.spotify.last_start_report,
+            "spotify_calls": dict(s.spotify.api_counts),
             "build_label": os.environ.get("NEXTUP_BUILD_LABEL", "installed"),
             "playback_status": s.conductor.status,
         }
     elif op == "update-check":
         result = await s.updater.check()
     elif op == "update-stage":
-        if s.bot or s.queue.state["current"]:
-            raise ValueError(
-                "Stop the bot and finish playback before staging an update."
-            )
         try:
             result = await s.updater.stage()
         except Exception as e:
             s.diag.add("update_failed", type(e).__name__)
             raise
+    elif op == "update-restart":
+        if not s.updater.pending or s.updater.marker("pending") != s.updater.pending:
+            raise ValueError("No verified update is ready.")
+        blocker = s.restart_blocker()
+        if blocker:
+            raise ValueError(blocker)
+        from .restart_update import schedule
+        schedule(s.home)
+        s.stop_event.set()
     elif op == "desktop-popout":
         if s.desktop is None:
             raise ValueError("Open the popout in the desktop app.")
@@ -751,6 +793,9 @@ async def api(req):
 async def callback(req):
     s = req.app[STUDIO_KEY]
     await s.spotify.callback(req.query.get("code", ""), req.query.get("state", ""))
+    s.conductor.quiet_samples = 0
+    if not s.conductor.poll_limited:
+        s.conductor.poll_retry_at = 0
     return web.Response(
         text="<h2>Spotify connected</h2><p>Return to your NextUp window. You can close this tab.</p>",
         content_type="text/html",
@@ -911,6 +956,8 @@ async def run(open_browser=True, on_ready=None, desktop=None):
         async with ClientSession(timeout=ClientTimeout(total=30)) as session:
             s = Studio(session)
             s.desktop = desktop
+            if desktop is not None:
+                s.show_setup = s.fresh_profile
             admin = web.AppRunner(admin_app(s), access_log=None)
             over = web.AppRunner(overlay_app(s), access_log=None)
             try:
@@ -932,6 +979,8 @@ async def run(open_browser=True, on_ready=None, desktop=None):
                     print("Dashboard URL:", url)
                 print(f"[startup] NextUp local services ready in {time.perf_counter()-started:.2f}s")
                 s.background(s.equalizer.configure())
+                if desktop is not None:
+                    s.background(s.updater.watch(s.settings, s.diag))
                 await s.stop_event.wait()
             finally:
                 await s.cleanup()

@@ -6,6 +6,39 @@ await page.route('https://preview.invalid/**',r=>{const n=Number((r.request().ur
 await page.goto(url);await page.locator('.listening-card h2').waitFor();
 await page.emulateMedia({reducedMotion:'reduce'});
 page.setDefaultTimeout(7500);
+// A first-run guide must tolerate normal state refreshes, then stay dismissed.
+const setup=page.locator('#setup[open]'),nextStep=setup.locator('[data-go=next]');
+await setup.waitFor();
+await setup.locator('#setup-mode').selectOption('youtube');
+await nextStep.click();
+await setup.locator('#setup-youtube_api_key').waitFor();
+assert.equal(await page.locator('#search-form [name=provider]').inputValue(),'youtube');
+await setup.locator('[data-go=back]').click();
+await setup.locator('#setup-mode').selectOption('mixed');
+await nextStep.click();
+const client=setup.locator('#setup-spotify_client_id');
+await client.fill('masked-fixture');
+await page.evaluate(()=>refresh(false));
+assert.equal(await client.inputValue(),'masked-fixture');
+assert.equal(await client.getAttribute('type'),'password');
+await client.fill('');
+await nextStep.click();
+await setup.locator('#setup-youtube_api_key').waitFor();
+await nextStep.click();
+await setup.locator('#setup-channel').waitFor();
+await nextStep.click();
+await setup.locator('#setup-command').waitFor();
+await nextStep.click();
+await setup.waitFor({state:'detached'});
+await page.reload();await page.locator('.listening-card h2').waitFor();
+assert.equal(await setup.count(),0);
+const waitLabel=await page.evaluate(()=>{
+  state.spotify_limit={seconds:125,manual:false,quota:false};syncSetup();
+  return document.querySelector('#spotify-wait').innerText;
+});
+assert.match(waitLabel,/00:02:05/);
+await page.evaluate(()=>refresh(false));
+assert.equal(await page.locator('#spotify-wait').isVisible(),false);
 await page.locator('#full-toggle').click();
 await page.waitForFunction(()=>document.body.dataset.compact==='false');
 const support=page.locator('#support-project');assert.equal(await support.getAttribute('href'),'https://ko-fi.com/nextupplus');assert.equal(await support.getAttribute('target'),'_blank');assert.equal(await page.locator('.support-caption').innerText(),'support the project');
@@ -26,6 +59,13 @@ for(const scenario of [
 ]){ytScenario=scenario;await page.evaluate(()=>refresh(false));assert.equal(await yt.locator('small').innerText(),scenario.label);assert.equal(await yt.getAttribute('data-connected'),String(scenario.connected));}
 await yt.click();await page.locator('#youtube-integration').waitFor();assert.equal(await page.locator('#settings-page').inputValue(),'connections');assert(await page.locator('#youtube-integration').isVisible());
 await page.unroute('**/api/state');await page.evaluate(()=>refresh(false));
+const pollPicker=page.locator('#spotify-poll-mode');
+assert.equal(await pollPicker.inputValue(),'balanced');
+for(const mode of ['saver','performance','balanced']){
+  await pollPicker.selectOption(mode);
+  await page.waitForFunction(value=>state.settings.spotify_poll_mode===value && !document.querySelector('#spotify-poll-mode').disabled,mode);
+  assert.equal((await page.evaluate(()=>api('state'))).settings.spotify_poll_mode,mode);
+}
 await page.locator('#navigation [data-nav=home]').click();
 await api('settings',{compact_mode:false});await page.waitForFunction(()=>document.body.dataset.compact==='false');
 await page.waitForFunction(()=>document.querySelector('#version').textContent.length>2);assert.equal(await page.evaluate(()=>scrollY),0);await page.screenshot({path:path.join(root,'build/NextUp-Redesign-Preview.png'),fullPage:false});
@@ -54,5 +94,29 @@ await page.locator('#navigation [data-nav=home]').click();await page.locator('#c
 assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.equal(await page.locator('#compact-toggle').getAttribute('aria-pressed'),'true');assert(await page.locator('.listening-card').evaluate(el=>el.offsetHeight<180));await page.evaluate(()=>scrollTo(0,0));assert(await page.evaluate(()=>document.querySelector('#navigation [data-nav=settings]').getBoundingClientRect().bottom<=document.querySelector('#navigation').getBoundingClientRect().bottom+1));await page.screenshot({path:path.join(root,'build/NextUp-Compact-Preview.png'),fullPage:false});
 await page.setViewportSize({width:640,height:460});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.locator('#menu-toggle').click();await page.locator('#menu-toggle').click();await page.locator('#navigation [data-nav=queue]').click();await page.locator('#allow-explicit').waitFor();
 await page.locator('#theme').uncheck();await page.waitForFunction(()=>document.body.dataset.theme==='light');await page.screenshot({path:path.join(root,'build/NextUp-Light-Preview.png'),fullPage:false});
+await page.locator('#navigation [data-nav=settings]').click();
+await page.locator('#settings-page').selectOption('updates');
+assert.equal(await page.locator('#update-mode').inputValue(),'notify');
+await page.locator('#check-update').click();
+await page.locator('#stage-update').waitFor();
+assert.equal(await page.locator('#release-notes').textContent(),'Fixture release notes');
+await page.locator('#navigation [data-nav=home]').click();
+await page.locator('#update-toast [data-update=later]').click();
+await page.evaluate(()=>refresh(false));
+assert.equal(await page.locator('#update-toast').isVisible(),false);
+await page.reload();
+await page.locator('#update-toast [data-update=stage]').click();
+await page.locator('#update-toast').getByText('Update ready').waitFor();
+await page.locator('#update-toast [data-nav=updates]').click();
+assert(await page.locator('#restart-update').isDisabled());
+assert.match(await page.locator('#update-state').textContent(),/verified/);
+await page.locator('#update-mode').selectOption('automatic');
+await page.waitForFunction(()=>state.settings.update_mode==='automatic');
+await page.reload();
+await page.locator('#navigation [data-nav=settings]').click();
+await page.locator('#settings-page').selectOption('updates');
+assert.equal(await page.locator('#update-mode').inputValue(),'automatic');
+assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+console.log('PASS: update notification, Later, verified stage during playback, restart guard and preference persistence.');
 assert.deepEqual(errors,[]);console.log('PASS: player controls, stacked queue, drag reorder, menu expand/collapse, rewards settings, custom colors, compact 820x600 and minimum 640x460, light theme.');
 }finally{if(browser)await browser.close();if(proc){proc.kill('SIGINT');await new Promise(r=>{proc.once('exit',r);setTimeout(r,1200)})}fs.rmSync(home,{recursive:true,force:true})}})().catch(e=>{console.error(e);process.exitCode=1});

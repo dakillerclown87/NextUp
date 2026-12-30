@@ -1,6 +1,8 @@
 """Opt-in signed GitHub releases. Stage new versions without replacing user data."""
 
+import asyncio, time
 import base64, hashlib, io, json, os, re, shutil, stat, zipfile
+from aiohttp import ClientTimeout
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -90,9 +92,68 @@ class Updater:
         self.windows_assets = WINDOWS_ASSETS
         self.release = None
         self.busy = False
+        self.checking = False
+        self.error = ""
+        self.checked_at = 0
+        self.pending = self.marker("pending")
+        self.wake = asyncio.Event()
         self.bundled = os.environ.get("NEXTUP_BUNDLED") == "1"
         path = self.root / "publisher.json"
         self.publisher = json.loads(path.read_text()) if path.exists() else {}
+
+    def marker(self, name):
+        try:
+            return json.loads((self.home / (name + ".json")).read_text())["version"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def snapshot(self):
+        release = self.release or {}
+        return {
+            "tag": self.pending or release.get("tag"),
+            "notes": release.get("notes", ""),
+            "ready": bool(self.pending),
+            "checking": self.checking,
+            "downloading": self.busy,
+            "error": self.error,
+            "checked_at": self.checked_at,
+        }
+
+    async def check_automatically(self, settings):
+        if settings.value["update_mode"] == "manual" or self.pending:
+            return
+        await self.check()
+        if self.release and settings.value["update_mode"] == "automatic":
+            tag = self.release["tag"]
+            # A rollback or failed preflight should not start a reinstall loop.
+            if (self.home / "versions" / tag).exists() or tag == self.marker("previous"):
+                self.error = "This version was already installed. Automatic retry paused."
+                return
+            await self.stage(automatic=settings)
+
+    async def watch(self, settings, diagnostics):
+        # Only the installed launcher consumes pending.json. Never auto-install
+        # in an unpacked source tree or in a developer's test service.
+        if self.configuration_error or not self.bundled or self.marker("current") != __version__:
+            return
+        delay = 12
+        while not self.pending:
+            try:
+                await asyncio.wait_for(self.wake.wait(), timeout=delay)
+            except asyncio.TimeoutError:
+                pass
+            self.wake.clear()
+            delay = 6 * 3600
+            if settings.value["update_mode"] == "manual" or self.pending:
+                continue
+            if self.busy or self.checking:
+                delay = 60
+                continue
+            try:
+                await self.check_automatically(settings)
+            except Exception as exc:
+                diagnostics.add("update_failed", type(exc).__name__)
+                delay = 3600
 
     @property
     def configuration_error(self):
@@ -120,6 +181,7 @@ class Updater:
             async with self.session.get(
                 url,
                 allow_redirects=False,
+                timeout=ClientTimeout(total=600 if limit >= MAX_ARCHIVE else 30, sock_read=30),
                 headers={
                     "Accept": "application/vnd.github+json",
                     "User-Agent": "NextUp-Updater",
@@ -139,7 +201,21 @@ class Updater:
         raise ValueError("Too many download redirects.")
 
     async def check(self):
-        self.release = None
+        if self.busy or self.checking or self.pending:
+            raise ValueError("An update is already in progress or ready.")
+        self.checking = True
+        self.error = ""
+        try:
+            release = await self._check()
+            self.checked_at = int(time.time())
+            return release
+        except Exception as exc:
+            self.error = self.configuration_error or "Could not check for updates. Try again later."
+            raise ValueError(self.error) from exc
+        finally:
+            self.checking = False
+
+    async def _check(self):
         validate_publisher(self.publisher)
         repo = self.publisher.get("repository", "")
         releases = json.loads(
@@ -151,12 +227,15 @@ class Updater:
             if not r["draft"]
             and (self.publisher.get("channel") == "beta" or not r["prerelease"])
         ]
+        versions = []
         for r in releases:
-            try:
-                version = Version(r["tag_name"].removeprefix("v"))
-            except Exception:
-                continue
-            if version <= Version(__version__):
+            tag = r["tag_name"].removeprefix("v")
+            if re.fullmatch(r"\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?", tag):
+                versions.append((Version(tag), r))
+        for version, r in sorted(versions, key=lambda pair: pair[0], reverse=True):
+            if version <= Version(__version__) or (
+                version.is_prerelease and self.publisher.get("channel") != "beta"
+            ):
                 continue
             assets = {x["name"]: x["browser_download_url"] for x in r["assets"]}
             if not set(self.windows_assets if self.bundled else SOURCE_ASSETS) <= assets.keys():
@@ -167,19 +246,22 @@ class Updater:
             self.release = {
                 "version": str(version),
                 "tag": r["tag_name"].removeprefix("v"),
-                "notes": r.get("body", "")[:12000],
+                "notes": (r.get("body") or "")[:12000],
                 "assets": assets,
             }
             return {k: v for k, v in self.release.items() if k != "assets"}
         self.release = None
         return {"version": __version__, "notes": "You are up to date."}
 
-    async def stage(self):
-        if self.busy:
+    async def stage(self, automatic=None):
+        if self.pending or (self.home / "pending.json").exists():
+            raise ValueError("Restart NextUp to apply the pending update.")
+        if self.checking or self.busy:
             raise ValueError("An update is already being downloaded.")
         if not self.release:
             raise ValueError("Check for updates first.")
         self.busy = True
+        self.error = ""
         temp = self.home / "staging-download"
         try:
             a = self.release["assets"]
@@ -187,7 +269,7 @@ class Updater:
             manifest = await self.get(a[manifest_name], 65536)
             sig = await self.get(a[sig_name], 1024)
             archive = await self.get(a[arc_name], 160 * 1024 * 1024 if self.bundled else MAX_ARCHIVE)
-            info = verify(manifest, sig, archive, self.publisher["public_key"])
+            info = await asyncio.to_thread(verify, manifest, sig, archive, self.publisher["public_key"])
             if info.get("product", "nextup") != self.product:
                 raise ValueError("This update is for a different application.")
             if self.bundled and (info.get("platform") != "windows-x64" or info.get("format") != 1):
@@ -196,13 +278,25 @@ class Updater:
                 info["version"]
             ) <= Version(__version__):
                 raise ValueError("Release version mismatch or downgrade.")
-            if temp.exists():
-                shutil.rmtree(temp)
-            unpack(archive, temp, bundled=self.bundled)
+            def prepare():
+                if temp.exists():
+                    shutil.rmtree(temp)
+                unpack(archive, temp, bundled=self.bundled)
+
+            # Cancelling a coroutine doesn't stop a running extraction thread.
+            # Finish it before disposing of its files, but never activate on cancellation.
+            extraction = asyncio.create_task(asyncio.to_thread(prepare))
+            try:
+                await asyncio.shield(extraction)
+            except asyncio.CancelledError:
+                await extraction
+                raise
+            if automatic and automatic.value["update_mode"] != "automatic":
+                return
             if self.bundled:
                 metadata = json.loads((temp / "bundle.json").read_text())
-                if metadata.get("product", "nextup") != self.product:
-                    raise ValueError("Bundle product mismatch.")
+                if metadata.get("product") != self.product or metadata.get("version") != info["version"]:
+                    raise ValueError("Bundle product or version mismatch.")
             # Updates cannot replace the publisher trust anchor.
             publisher = dict(self.publisher)
             write_private(temp / "publisher.json", publisher)
@@ -211,11 +305,23 @@ class Updater:
             if dest.exists():
                 raise ValueError("This update is already staged or installed.")
             temp.rename(dest)
-            write_private(self.home / "pending.json", {"version": info["version"]})
+            try:
+                write_private(self.home / "pending.json", {"version": info["version"]})
+            except OSError:
+                dest.rename(temp)
+                raise
+            self.pending = info["version"]
             return {
                 "message": "Update verified and staged. Exit the app, then reopen the installed launcher to apply it."
             }
+        except Exception as exc:
+            self.error = "Update could not be downloaded or verified. Your current version is unchanged."
+            if isinstance(exc, ValueError):
+                raise
+            raise ValueError(self.error) from exc
         finally:
-            self.busy = False
-            if temp.exists():
-                shutil.rmtree(temp)
+            try:
+                if temp.exists():
+                    await asyncio.to_thread(shutil.rmtree, temp, ignore_errors=True)
+            finally:
+                self.busy = False

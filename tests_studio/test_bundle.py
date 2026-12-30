@@ -67,7 +67,8 @@ class BundledUpdateTests(unittest.IsolatedAsyncioTestCase):
             with zipfile.ZipFile(b, 'w') as z:
                 for name in ['studio/__init__.py', 'studio/server.py', 'requirements.txt',
                              'runtime/python.exe', 'runtime/python313.dll', 'entry.py', 'bundle.json']:
-                    z.writestr(name, '{}' if name == 'bundle.json' else '')
+                    z.writestr(name, json.dumps({'version': NEXT_VERSION, 'product': 'nextup'})
+                               if name == 'bundle.json' else '')
             archive = b.getvalue()
             manifest = json.dumps({'version':NEXT_VERSION,'platform':'windows-x64','format':1,
                                   'size':len(archive),'sha256':hashlib.sha256(archive).hexdigest()}).encode()

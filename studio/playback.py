@@ -1,8 +1,9 @@
 """A single playback conductor. Handoffs wait for pause acknowledgements."""
 
 import asyncio, time, secrets
-from .providers import Spotify, PlaybackStateError
+from .providers import Spotify, PlaybackStateError, ServiceError
 from .native_queue import NativeQueue
+from .settings import SPOTIFY_POLL_SECONDS
 from .fallback import FallbackPlaylist
 from .spotify_continuation import SpotifyContinuation
 from .playlist_sync import PlaylistSync
@@ -82,11 +83,27 @@ class Conductor:
         self.playlist_sync = PlaylistSync(self)
         self.recovery = None
         self.recovery_skips = []
+        self.poll_warning = ''
+        self.poll_retry_at = 0
+        self.poll_limited = False
+        self.boundary_probe = None
+        self.quiet_samples = 0
+        self.last_sample_id = None
+
+    @property
+    def spotify_interval(self):
+        mode = self.queue.settings.value.get("spotify_poll_mode", "balanced")
+        return SPOTIFY_POLL_SECONDS.get(mode, 5)
 
     @property
     def progress(self):
-        extra = min(5, max(0, time.monotonic() - self._progress_at)) if self.status == "Playing" else 0
         current = self.display_current()
+        # Interpolate locally between Spotify samples, but stop extrapolating
+        # during a long outage. YouTube has its own progress events.
+        cap = 5
+        if current and current["track"].get("provider") == "spotify":
+            cap = max(cap, self.spotify_interval + 1)
+        extra = min(cap, max(0, time.monotonic() - self._progress_at)) if self.status == "Playing" else 0
         duration = current["track"]["duration"] if current else 0
         return min(duration, self._progress + extra) if duration else 0
 
@@ -102,7 +119,7 @@ class Conductor:
         return current
 
     def snapshot(self):
-        return {"status": self.status, "error": self.error, "progress": self.progress,
+        return {"status": self.status, "error": self.poll_warning or self.error, "progress": self.progress,
                 "current": self.display_current(), "sampled_at": time.time(),
                 "busy": self.lock.locked(), "failed_item": self.failed_item,
                 "starting": self.starting_item or (self.recovery or {}).get("item"),
@@ -130,7 +147,8 @@ class Conductor:
         # Nonrecoverable failures require a manual Resume/Start.
         self.enabled = False
         self.status = "Needs attention"
-        self.error = str(error)
+        self.error = ("Playback was interrupted by Spotify's limit. Check the queue and resume when ready."
+                      if getattr(error, "code", None) == "spotify_limit" else str(error))
         self.diag.add(
             error.code if isinstance(error, PlaybackStateError) else "playback_failed",
             type(error).__name__,
@@ -528,24 +546,38 @@ class Conductor:
         return 0 <= elapsed <= 30 and sample["duration"] > 0 and (
             sample["progress"] + elapsed >= sample["duration"] - 0.4)
 
-    async def poll_spotify(self):
-        if not self.spotify.connected or self.lock.locked():
+    async def poll_spotify(self, data=None):
+        if self.lock.locked():
             return
         c = self.queue.state["current"]
-        if c and c["track"]["provider"] != "spotify":
+        if (not self.spotify.connected or (c and c["track"]["provider"] != "spotify")
+                or (not c and self.queue.settings.value.get("provider_mode") == "youtube")):
+            self.poll_warning = ""
             return
-        data = await self.spotify.api("GET", "me/player")
+        if data is None:
+            data = await self.spotify.api("GET", "me/player")
+        self.poll_warning = ""
+        self.poll_limited = False
         if self.lock.locked() or self.queue.state["current"] is not c:
             return
+        # Slow down only after seeing stable responses, never just because
+        # the UI says Playing. A missing managed sample needs a quick recheck.
+        item_id = (data.get("item") or {}).get("id")
         if c and not self.playlist_sync.usable(data):
+            self.quiet_samples = 0
             return
+        playing = data.get("is_playing") is True
+        sample_id = (c and c["id"], item_id, playing, None if playing else data.get("progress_ms"))
+        if sample_id != self.last_sample_id:
+            self.quiet_samples = 0
+        self.last_sample_id = sample_id
+        self.quiet_samples = min(20, self.quiet_samples + 1)
         self.spotify.remember_device(data)
         if await self.continuation.poll(c, data):
             return
         c = self.queue.state["current"]
         item = data.get("item") or {}
         progress = max(0, (data.get("progress_ms") or 0) / 1000)
-        playing = data.get("is_playing") is True
         # Do not hide the startup failure with a subsequent empty/paused poll.
         if self.error and not self.enabled and not playing:
             return
@@ -637,37 +669,119 @@ class Conductor:
             self.error = ""
 
     def poll_delay(self):
+        if self.poll_retry_at > time.monotonic():
+            return 2
         if self.recovery:
-            return 1
+            return 5 if self.recovery.get("passive") else 1
         current = self.queue.state["current"]
+        stable = (self.quiet_samples >= 3 and not self.playlist_sync.candidate
+                  and self.last_sample_id[0] == (current and current["id"]))
+        interval = self.spotify_interval
+        idle = self.status == "Paused" or (not current and self.status in (
+            "Stopped", "Queue empty", "Waiting for Spotify playlist"))
+        if stable and idle and not self.last_sample_id[2]:
+            # Count consecutive unchanged samples, never elapsed UI ticks.
+            if self.quiet_samples >= 20:
+                return 60
+            if self.quiet_samples >= 10:
+                return 20
+            return max(5, interval) if self.status == "Paused" else 10
         if (self.enabled and self.status == "Playing"
                 and current and current["track"]["provider"] == "spotify"):
-            # Only tighten polling around a managed song boundary. External
-            # Spotify playback retains the normal API request rate.
+            # Stay on fast checks near handoffs even with API Saver.
             remaining = current["track"]["duration"] - self.progress
-            return max(0.1, min(2, remaining - 0.3))
+            # Keep the fast handoff check. If the same song is stuck at
+            # the end, don't poll it at 10 Hz indefinitely.
+            if remaining <= 0.4:
+                if self.boundary_probe == current["id"]:
+                    return 2
+                self.boundary_probe = current["id"]
+            else:
+                self.boundary_probe = None
+            if not stable or remaining <= max(8, interval + 3):
+                interval = 2
+            return max(0.1, min(interval, remaining - 0.3))
+        self.boundary_probe = None
+        if stable and self.observed and self.status == "Playing":
+            remaining = self.observed["track"]["duration"] - self.progress
+            return interval if remaining > max(8, interval + 3) else 2
         return 2
+
+    def poll_failure(self, error, failures, step):
+        self.quiet_samples = 0
+        status = getattr(error, "status", None)
+        detail = f"HTTP {status}" if isinstance(status, int) else type(error).__name__
+        if failures in (1, 5) or status == 429:
+            self.diag.add("spotify_poll", f"{step}: {detail}")
+        self.poll_limited = status == 429
+        if status == 429:
+            wait = getattr(error, "retry_after", 30)
+            self.poll_retry_at = time.monotonic() + min(wait, 2**31-1)
+            kind = "API quota reached" if getattr(error, "quota", False) else "rate limit reached"
+            msg = f"Spotify {kind} (HTTP 429)."
+        elif status == 403:
+            msg = ("Spotify denied access (HTTP 403). Check app permissions, Premium and "
+                   "the Spotify app’s User Management list.")
+        elif status == 401 or getattr(error, "code", None) == "invalid_grant" or (
+                isinstance(error, ValueError) and str(error) == "Connect Spotify first."):
+            msg = "Spotify authorization needs attention. Use Settings → Integrations → Reconnect Spotify."
+        elif failures < 5:
+            return
+        elif isinstance(error, (TimeoutError, ServiceError)) and not status:
+            msg = "Could not reach Spotify. Check your connection. NextUp will retry."
+        elif isinstance(status, int):
+            msg = f"Spotify returned HTTP {status}. NextUp will retry."
+        else:
+            msg = f"NextUp could not process Spotify {step}. Check Diagnostics → Recent events."
+        if status in (401, 403) or getattr(error, "code", None) == "invalid_grant":
+            self.poll_retry_at = time.monotonic() + 30
+        self.poll_warning = msg + " Your queue is saved."
 
     async def monitor(self):
         failures = 0
         while True:
-            await asyncio.sleep(self.poll_delay())
+            delay = self.poll_delay()
+            # Recheck local state while waiting. Start/resume from NextUp
+            # must not inherit the previous idle session's long interval.
+            before = (self.status, self.queue.state["current"], self.recovery, self.spotify_interval,
+                      self.quiet_samples)
+            while delay > 2:
+                await asyncio.sleep(1)
+                delay -= 1
+                if (self.status != before[0] or self.queue.state["current"] is not before[1]
+                        or self.recovery is not before[2] or self.spotify_interval != before[3]
+                        or self.quiet_samples != before[4]):
+                    self.quiet_samples = 0
+                    break
+            else:
+                await asyncio.sleep(delay)
+            if isinstance(self.spotify, Spotify) and self.spotify.limit.snapshot():
+                continue
+            if self.poll_retry_at > time.monotonic():
+                if self.queue.state["current"] and self.queue.state["current"]["track"]["provider"] != "spotify":
+                    self.poll_warning = ""
+                continue
+            step = "recovery"
             try:
                 if await self.retry_recovery():
+                    failures = 0
+                    self.poll_warning = ""
                     continue
+                step = "playlist"
+                sample = None
                 if not self.lock.locked():
                     async with self.lock:
-                        await self.continuation.attach()
-                await self.poll_spotify()
+                        sample = await self.continuation.attach()
+                step = "playback"
+                if sample is None:
+                    await self.poll_spotify()
+                else:
+                    await self.poll_spotify(sample)
+                step = "queue"
                 await self.native.flush()
                 failures = 0
             except asyncio.CancelledError:
                 raise
             except Exception as e:
                 failures += 1
-                if failures in (1, 5):
-                    self.diag.add("spotify_poll", type(e).__name__)
-                if failures >= 5:
-                    self.progress = self.progress
-                    self.status = "Needs attention"
-                    self.error = "Spotify status is unavailable. NextUp will keep checking; your queue is retained. Check Diagnostics if this continues."
+                self.poll_failure(e, failures, step)
