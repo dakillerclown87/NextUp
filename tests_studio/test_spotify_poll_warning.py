@@ -1,7 +1,8 @@
 """Spotify outages shouldn't overwrite a real playback error or change the queue."""
+import asyncio
 import time
 import unittest
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 from studio.playback import Conductor
 from studio.providers import ServiceError
@@ -29,6 +30,15 @@ class SpotifyMonitorTests(unittest.IsolatedAsyncioTestCase):
         await c.poll_spotify()
         self.assertEqual(c.snapshot()["error"], "Previous start failed")
         c.queue.finish.assert_not_called()
+
+    async def test_follow_and_playback_share_one_empty_sample(self):
+        c = self.player
+        c.spotify.api.return_value = {}
+        with patch("studio.playback.asyncio.sleep", new=AsyncMock(side_effect=[None, asyncio.CancelledError()])):
+            with self.assertRaises(asyncio.CancelledError):
+                await c.monitor()
+        c.spotify.api.assert_awaited_once_with("GET", "me/player")
+        self.assertFalse(c.poll_warning)
 
     async def test_http_status_is_actionable_and_credential_free(self):
         c = self.player

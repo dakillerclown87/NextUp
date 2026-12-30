@@ -24,6 +24,7 @@ def create(*a,**k):
         s.equalizer.unavailable=lambda:''
         s.equalizer.browser_peer=lambda:12345
     if '--redesign-fixture' in sys.argv:
+        s.show_setup=s.fresh_profile
         async def check_update():
             s.updater.release = {"tag":"20.0.0-beta.1", "notes":"Fixture release notes"}
             return s.updater.release

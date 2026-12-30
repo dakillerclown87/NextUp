@@ -79,8 +79,9 @@ class SpotifyContinuation:
             data = await c.spotify.api('GET', 'me/player')
             uri = (data.get('context') or {}).get('uri', '')
             if not data.get('is_playing') or not re.fullmatch(r'spotify:playlist:[A-Za-z0-9]{22}', uri or ''):
-                return
+                return data
             await self.capture_context(data)
+            return data
 
     def adopt(self, row, data):
         c = self.c

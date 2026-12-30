@@ -1,5 +1,7 @@
 """Official provider APIs. Spotify plays through the user's Spotify device."""
 
+from pathlib import Path
+import math
 import asyncio, base64, ctypes, hashlib, json, os, re, secrets, time
 from urllib.parse import urlencode, urlsplit, parse_qs
 import aiohttp
@@ -101,7 +103,7 @@ async def request(session, method, url, **kwargs):
                 e.status = r.status
                 if r.status == 429:
                     try:
-                        e.retry_after = max(1, int(r.headers.get("Retry-After", "30")))
+                        e.retry_after = min(2**31 - 1, max(1, int(r.headers.get("Retry-After", "30"))))
                     except (ValueError, TypeError, OverflowError):
                         e.retry_after = 30
                 e.code = (
@@ -109,14 +111,81 @@ async def request(session, method, url, **kwargs):
                     if isinstance(data, dict)
                     else ""
                 )
-                if isinstance(e.code, dict):
-                    e.quota = e.code.get("reason") == "QUOTA_EXCEEDED"
+                if isinstance(data, dict):
+                    detail = data.get("error")
+                    e.quota = (data.get("reason") == "QUOTA_EXCEEDED" or
+                               isinstance(detail, dict) and detail.get("reason") == "QUOTA_EXCEEDED")
                 raise e
             return data
     except (aiohttp.ClientError, asyncio.TimeoutError):
         raise ServiceError(
             "Provider connection timed out or failed. Check your network."
         ) from None
+
+
+class SpotifyLimit:
+    """One backoff across playback, chat, playlist imports and device discovery."""
+
+    def __init__(self, settings):
+        path = getattr(settings, "path", None)
+        self.file = path.with_name("spotify-limit.json") if isinstance(path, Path) else None
+        self.deadline = 0
+        self.strikes = 0
+        self.quota = False
+        if self.file:
+            try:
+                saved = json.loads(self.file.read_text(encoding="utf-8"))
+                seconds = float(saved["until"]) - time.time()
+                strikes = int(saved["strikes"])
+                if 0 < strikes <= 4 and math.isfinite(seconds):
+                    self.deadline = time.monotonic() + max(0, min(seconds, 2**31-1))
+                    self.strikes = strikes
+                    self.quota = saved.get("quota") is True
+            except (OSError, KeyError, ValueError, TypeError, OverflowError):
+                pass
+
+    @property
+    def manual(self):
+        return self.quota or self.strikes >= 4
+
+    @property
+    def seconds(self):
+        return max(0, math.ceil(self.deadline - time.monotonic()))
+
+    def snapshot(self):
+        seconds = self.seconds
+        if seconds or self.manual:
+            return {"seconds": seconds, "manual": self.manual, "quota": self.quota}
+
+    def record(self, error):
+        self.quota = getattr(error, "quota", False)
+        self.strikes = min(4, self.strikes + 1)
+        wait = max(getattr(error, "retry_after", 30), 2 ** (self.strikes - 1))
+        self.deadline = time.monotonic() + wait
+        if self.file:
+            try:
+                write_private(self.file, {"until": time.time() + wait,
+                                         "strikes": self.strikes, "quota": self.quota})
+            except OSError:
+                pass  # The in-memory gate still applies on a read-only profile.
+
+    def check(self, manual=False):
+        remaining = self.seconds
+        if remaining or (self.manual and not manual):
+            reason = "quota exceeded" if self.quota else "rate limit reached"
+            error = ServiceError(f"Spotify {reason} (HTTP 429). See the Spotify notice in NextUp.")
+            error.status, error.retry_after = 429, remaining
+            error.quota, error.code = self.quota, "spotify_limit"
+            raise error
+
+    def reset(self):
+        if self.strikes:
+            self.strikes, self.deadline, self.quota = 0, 0, False
+            if self.file:
+                try:
+                    self.file.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
 
 class Spotify:
@@ -131,6 +200,8 @@ class Spotify:
         self.last_start_report = {}
         self.album_devices = set()
         self.identity_metadata = {}
+        self.limit = SpotifyLimit(settings)
+        self.api_lock = asyncio.Lock()
 
     def connect(self):
         client = self.settings.value["spotify_client_id"]
@@ -209,6 +280,27 @@ class Spotify:
             return t["access_token"]
 
     async def api(self, method, path, **kwargs):
+        return await self._guarded(method, path, False, kwargs)
+
+    async def check_devices(self):
+        # Only an explicit, read-only user check may lift a quota hold.
+        return await self._guarded("GET", "me/player/devices", True, {})
+
+    async def _guarded(self, method, path, manual, kwargs):
+        async with self.api_lock:
+            self.limit.check(manual)
+            try:
+                data = await self._call(method, path, **kwargs)
+            except ServiceError as error:
+                if getattr(error, "status", None) != 429:
+                    raise
+                self.limit.record(error)
+                self.limit.check()
+                raise
+            self.limit.reset()
+            return data
+
+    async def _call(self, method, path, **kwargs):
         for attempt in range(2):
             token = await self.token()
             try:
@@ -706,9 +798,8 @@ class Spotify:
                     403: "Spotify denied access to this playlist (HTTP 403). Use a playlist owned by the connected Spotify account or one it collaborates on. A saved/followed playlist is not necessarily owned by you. If you own it, reconnect Spotify to grant playlist access and check the app's allowed users.",
                     404: "Spotify could not find or access this playlist (HTTP 404). Check the playlist link and the connected account's access.",
                     401: "Spotify playlist authorization expired (HTTP 401). Reconnect Spotify.",
-                    429: "Spotify rate-limited playlist loading (HTTP 429). Wait before checking again.",
                 }
-                if e.status in messages:
+                if getattr(e, "status", None) in messages:
                     error = ServiceError(messages[e.status])
                     error.status, error.code = e.status, "spotify_playlist_access"
                     raise error from None

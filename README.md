@@ -100,6 +100,8 @@ The supplied beta does not include shared Spotify/Twitch developer credentials. 
 
 ## Installation
 
+**First launch:** The desktop setup guide walks you through Spotify, YouTube or both, Twitch and the chat command. Finish or skip it. It appears once per new local profile. Updating or reinstalling over saved data keeps your preferences. To change accounts later, use **Settings → Integrations**.
+
 **Clean distribution:** use the published installer or source archive. Do not upload your installed `userdata` folder. Release packaging excludes credentials, local settings, databases, private signing keys, and build caches. Users connect their own accounts after installation. The Ko-fi support link remains part of the app; it does not activate a membership.
 
 1. Open this repository's **Releases** page and download the published Windows installer, named `NextUp-Setup-<version>-x64.exe`.
@@ -289,6 +291,8 @@ Share the review link and code privately. Codes are single-use and expire after 
 **The label is not Twitch identity verification.** Access belongs to whoever successfully pairs with the code. It does not automatically confirm that person's Twitch username or moderator status.
 
 ## Troubleshooting
+
+**Spotify HTTP 429:** Stay signed in and let the countdown finish. NextUp pauses Spotify API calls together, including searches and playlist imports, and remembers the cooldown across restarts. Normal monitoring resumes automatically after a temporary limit. A quota response or four consecutive limits pauses automatic retries. Once the countdown ends, use **Check Spotify** for a single read-only device check. If a request or playback action failed, check your queue before retrying it. NextUp does not automatically resubmit a failed add.
 
 | Problem | Check |
 | --- | --- |

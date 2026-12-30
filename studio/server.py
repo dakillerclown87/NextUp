@@ -20,6 +20,11 @@ class Studio:
         self.home = Path(home)
         self.data = self.home / "userdata"
         self.data.mkdir(parents=True, exist_ok=True)
+        # Check before the queue and widget key initialize the profile. These
+        # files survive in-place updates, even on versions without a wizard.
+        self.fresh_profile = not any((self.data / name).exists() for name in
+                                     ("studio.json", "accounts.json", "queue.sqlite3", "overlay-key.txt"))
+        self.show_setup = False
         self.settings = Settings(self.data / "studio.json")
         self.vault = Vault(self.data / "accounts.json")
         self.diag = Diagnostics(self.data / "logs/events.jsonl")
@@ -305,6 +310,8 @@ class Studio:
             "points": {"status": self.twitch.points_status, "error": self.twitch.points_error,
                        "reward": self.twitch.selected_reward},
             "settings": self.settings.public(),
+            "show_setup": self.show_setup,
+            "spotify_limit": self.spotify.limit.snapshot(),
             "moderation": self.moderation.snapshot(),
             "queue": self.queue.snapshot(),
             "playback": self.conductor.snapshot(),
@@ -417,6 +424,8 @@ async def api(req):
     result = {}
     if op == "state":
         result = s.state()
+    elif op == "setup-seen":
+        s.show_setup = False
     elif op == "moderator-create":
         result = s.moderation.create(b)
     elif op == "moderator-revoke":
@@ -593,7 +602,11 @@ async def api(req):
         if provider == "spotify":
             s.conductor.poll_warning = ""
     elif op == "devices":
-        result = await s.spotify.api("GET", "me/player/devices")
+        result = await s.spotify.check_devices()
+        if s.conductor.poll_limited:
+            s.conductor.poll_retry_at = 0
+            s.conductor.poll_limited = False
+            s.conductor.poll_warning = ""
     elif op in ("search", "song-input"):
         text = b.get("text")
         if b.get("provider") not in ("spotify", "youtube") or not isinstance(text, str):
@@ -936,6 +949,8 @@ async def run(open_browser=True, on_ready=None, desktop=None):
         async with ClientSession(timeout=ClientTimeout(total=30)) as session:
             s = Studio(session)
             s.desktop = desktop
+            if desktop is not None:
+                s.show_setup = s.fresh_profile
             admin = web.AppRunner(admin_app(s), access_log=None)
             over = web.AppRunner(overlay_app(s), access_log=None)
             try:

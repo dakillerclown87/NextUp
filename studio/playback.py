@@ -531,7 +531,7 @@ class Conductor:
         return 0 <= elapsed <= 30 and sample["duration"] > 0 and (
             sample["progress"] + elapsed >= sample["duration"] - 0.4)
 
-    async def poll_spotify(self):
+    async def poll_spotify(self, data=None):
         if self.lock.locked():
             return
         c = self.queue.state["current"]
@@ -539,7 +539,8 @@ class Conductor:
                 or (not c and self.queue.settings.value.get("provider_mode") == "youtube")):
             self.poll_warning = ""
             return
-        data = await self.spotify.api("GET", "me/player")
+        if data is None:
+            data = await self.spotify.api("GET", "me/player")
         self.poll_warning = ""
         self.poll_limited = False
         if self.lock.locked() or self.queue.state["current"] is not c:
@@ -654,7 +655,8 @@ class Conductor:
             # Only tighten polling around a managed song boundary. External
             # Spotify playback retains the normal API request rate.
             remaining = current["track"]["duration"] - self.progress
-            return max(0.1, min(2, remaining - 0.3))
+            # Never spin at 10 Hz if the player freezes near the boundary.
+            return max(0.5, min(2, remaining - 0.3)) if remaining > 0.4 else 2
         return 2
 
     def poll_failure(self, error, failures, step):
@@ -667,7 +669,7 @@ class Conductor:
             wait = getattr(error, "retry_after", 30)
             self.poll_retry_at = time.monotonic() + min(wait, 2**31-1)
             kind = "API quota reached" if getattr(error, "quota", False) else "rate limit reached"
-            msg = f"Spotify {kind} (HTTP 429). Checking again in {wait} seconds."
+            msg = f"Spotify {kind} (HTTP 429)."
         elif status == 403:
             msg = ("Spotify denied access (HTTP 403). Check app permissions, Premium and "
                    "the Spotify app’s User Management list.")
@@ -690,6 +692,8 @@ class Conductor:
         failures = 0
         while True:
             await asyncio.sleep(self.poll_delay())
+            if isinstance(self.spotify, Spotify) and self.spotify.limit.snapshot():
+                continue
             if self.poll_retry_at > time.monotonic():
                 if self.queue.state["current"] and self.queue.state["current"]["track"]["provider"] != "spotify":
                     self.poll_warning = ""
@@ -701,11 +705,15 @@ class Conductor:
                     self.poll_warning = ""
                     continue
                 step = "playlist"
+                sample = None
                 if not self.lock.locked():
                     async with self.lock:
-                        await self.continuation.attach()
+                        sample = await self.continuation.attach()
                 step = "playback"
-                await self.poll_spotify()
+                if sample is None:
+                    await self.poll_spotify()
+                else:
+                    await self.poll_spotify(sample)
                 step = "queue"
                 await self.native.flush()
                 failures = 0

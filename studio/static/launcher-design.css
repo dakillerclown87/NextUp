@@ -264,3 +264,30 @@ body[data-theme] .queue-preview-heading,.queue-preview-footer {padding:5px 12px}
 .update-panel [hidden],#update-toast[hidden] {display:none!important}
 #update-state {border-top:1px solid var(--line);padding:14px 0;overflow-wrap:anywhere}
 #release-notes {font-family:inherit;line-height:1.55}
+
+/* One-time setup stays inside the compact launcher, with a scrollable body. */
+#setup {
+  width:min(510px,94vw); max-height:93vh; padding:0; color:var(--text);
+  background:var(--panel); border:1px solid var(--line); border-radius:18px;
+  box-shadow:0 22px 80px #0007; font-size:14px; line-height:1.45;
+}
+#setup[open] {display:flex; flex-direction:column}
+#setup::backdrop {background:#060713b5;backdrop-filter:blur(5px)}
+#setup .setup-head,#setup .setup-foot {display:flex; align-items:center; gap:9px; padding:14px 20px}
+#setup .setup-head {border-bottom:1px solid var(--line)}
+#setup .setup-head img {height:30px;width:30px}
+#setup small {margin-left:auto;color:var(--muted)}
+#setup .setup-foot {border-top:1px solid var(--line);flex-wrap:wrap}
+#setup [data-go="skip"] {margin-right:auto;border:none;background:transparent;color:var(--muted)}
+#setup .setup-body {padding:18px 20px; overflow:auto}
+#setup h2 {font-size:21px;margin:0 0 8px}
+#setup p {color:var(--muted);margin:8px 0 12px}
+#setup label {display:grid;gap:6px;margin:12px 0;color:var(--text)}
+#setup input,#setup select {width:100%;min-height:34px}
+#setup a,#setup output {color:var(--accent)}
+#setup code {overflow-wrap:anywhere;font-size:12px}
+#setup output:not(:empty) {display:block;margin-top:10px}
+#setup [role=alert]:not(:empty) {margin-top:8px;color:var(--danger)}
+#setup [hidden],#spotify-wait[hidden],#spotify-wait button[hidden] {display:none!important}
+#spotify-wait {padding:10px 14px;margin:8px 0;background:var(--raised);border-left:3px solid var(--accent);border-radius:8px}
+#spotify-wait button {margin-left:10px}

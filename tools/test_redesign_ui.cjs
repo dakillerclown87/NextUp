@@ -6,6 +6,38 @@ await page.route('https://preview.invalid/**',r=>{const n=Number((r.request().ur
 await page.goto(url);await page.locator('.listening-card h2').waitFor();
 await page.emulateMedia({reducedMotion:'reduce'});
 page.setDefaultTimeout(7500);
+// A first-run guide must tolerate normal state refreshes, then stay dismissed.
+const setup=page.locator('#setup[open]'),nextStep=setup.locator('[data-go=next]');
+await setup.waitFor();
+await setup.locator('#setup-mode').selectOption('youtube');
+await nextStep.click();
+await setup.locator('#setup-youtube_api_key').waitFor();
+assert.equal(await page.locator('#search-form [name=provider]').inputValue(),'youtube');
+await setup.locator('[data-go=back]').click();
+await setup.locator('#setup-mode').selectOption('mixed');
+await nextStep.click();
+const client=setup.locator('#setup-spotify_client_id');
+await client.fill('masked-fixture');
+await page.evaluate(()=>refresh(false));
+assert.equal(await client.inputValue(),'masked-fixture');
+assert.equal(await client.getAttribute('type'),'password');
+await client.fill('');
+await nextStep.click();
+await setup.locator('#setup-youtube_api_key').waitFor();
+await nextStep.click();
+await setup.locator('#setup-channel').waitFor();
+await nextStep.click();
+await setup.locator('#setup-command').waitFor();
+await nextStep.click();
+await setup.waitFor({state:'detached'});
+await page.reload();await page.locator('.listening-card h2').waitFor();
+assert.equal(await setup.count(),0);
+await page.evaluate(()=>{
+  state.spotify_limit={seconds:125,manual:false,quota:false};syncSetup();
+});
+assert.match(await page.locator('#spotify-wait').innerText(),/00:02:05/);
+await page.evaluate(()=>refresh(false));
+assert.equal(await page.locator('#spotify-wait').isVisible(),false);
 await page.locator('#full-toggle').click();
 await page.waitForFunction(()=>document.body.dataset.compact==='false');
 const support=page.locator('#support-project');assert.equal(await support.getAttribute('href'),'https://ko-fi.com/nextupplus');assert.equal(await support.getAttribute('target'),'_blank');assert.equal(await page.locator('.support-caption').innerText(),'support the project');

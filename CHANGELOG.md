@@ -1,5 +1,8 @@
 ## 2.0.0-beta.67
 
+- Guide new desktop profiles through music sources, Twitch and request setup once. Existing profiles skip the guide.
+- Respect Spotify's Retry-After across the app and restarts. Show a countdown, stop on quota exhaustion or repeated limits, and reuse a single playback sample during playlist discovery.
+
 - Show Spotify access, connection and rate-limit errors separately, preserve the queue when reconnecting, and clear stale playback warnings after recovery.
 
 - See a NextUp notification when a new compatible release is available. Choose Update now, Details or Later.
