@@ -40,6 +40,31 @@ class SpotifyMonitorTests(unittest.IsolatedAsyncioTestCase):
         c.spotify.api.assert_awaited_once_with("GET", "me/player")
         self.assertFalse(c.poll_warning)
 
+    async def test_idle_hour_counts_and_new_playback_detection(self):
+        c = self.player
+        c.spotify.api.return_value = {}
+        elapsed = 0
+        async def clock(seconds):
+            nonlocal elapsed
+            elapsed += seconds
+            if elapsed > 3600:
+                raise asyncio.CancelledError()
+        with patch("studio.playback.asyncio.sleep", new=clock):
+            with self.assertRaises(asyncio.CancelledError):
+                await c.monitor()
+        self.assertTrue(355 <= c.spotify.api.await_count <= 365, c.spotify.api.await_count)
+        item = {"id": "b"*22, "name": "Song", "artists": [], "duration_ms": 210000, "album": {}}
+        c.spotify.api.return_value = {"is_playing": True, "item": item, "progress_ms": 13000}
+        await c.poll_spotify()
+        self.assertEqual(c.status, "Playing")
+        self.assertEqual(c.poll_delay(), 2)
+        for _ in range(3):
+            await c.poll_spotify()
+        self.assertEqual(c.poll_delay(), 5)
+        c.spotify.api.return_value["progress_ms"] = 206000
+        await c.poll_spotify()
+        self.assertEqual(c.poll_delay(), 2)
+
     async def test_http_status_is_actionable_and_credential_free(self):
         c = self.player
         e = ServiceError("private")

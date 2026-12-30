@@ -292,6 +292,8 @@ Share the review link and code privately. Codes are single-use and expire after 
 
 ## Troubleshooting
 
+**Spotify usage:** Settings → Diagnostics → Spotify Web API counts attempts from this running instance by category, excluding local status updates and calls blocked before transmission. Counts reset when you exit. After three stable samples, playback checks normally run every five seconds (ten with no player). A change made directly in Spotify may take that interval plus network time to appear. NextUp checks more often during transitions.
+
 **Spotify HTTP 429:** Stay signed in and let the countdown finish. NextUp pauses Spotify API calls together, including searches and playlist imports, and remembers the cooldown across restarts. Normal monitoring resumes automatically after a temporary limit. A quota response or four consecutive limits pauses automatic retries. Once the countdown ends, use **Check Spotify** for a single read-only device check. If a request or playback action failed, check your queue before retrying it. NextUp does not automatically resubmit a failed add.
 
 | Problem | Check |

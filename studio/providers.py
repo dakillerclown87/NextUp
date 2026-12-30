@@ -200,6 +200,8 @@ class Spotify:
         self.last_start_report = {}
         self.album_devices = set()
         self.identity_metadata = {}
+        # Per-process counts only. Never retain searches, IDs or request bodies.
+        self.api_counts = dict(playback=0, queue=0, devices=0, controls=0, playlists=0, catalog=0)
         self.limit = SpotifyLimit(settings)
         self.api_lock = asyncio.Lock()
 
@@ -303,6 +305,12 @@ class Spotify:
     async def _call(self, method, path, **kwargs):
         for attempt in range(2):
             token = await self.token()
+            group = ("controls" if method != "GET" else
+                     "playback" if path == "me/player" else
+                     "queue" if path == "me/player/queue" else
+                     "devices" if path == "me/player/devices" else
+                     "playlists" if "playlists" in path else "catalog")
+            self.api_counts[group] += 1
             try:
                 return await request(
                     self.session,

@@ -78,10 +78,13 @@ class LimitTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ServiceError):
             await client.api("GET", "me/player")
         session.request.assert_called_once()
+        self.assertEqual(client.api_counts["playback"], 1)
+        self.assertEqual(sum(client.api_counts.values()), 1)
         response.status = 200
         response.json.return_value = {"devices":[]}
         await client.check_devices()
         self.assertIsNone(client.limit.snapshot())
+        self.assertEqual(client.api_counts["devices"], 1)
 
     async def test_recurring_429_does_not_retry_forever(self):
         client = Spotify(None, None, None)

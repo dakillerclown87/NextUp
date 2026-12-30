@@ -86,6 +86,8 @@ class Conductor:
         self.poll_retry_at = 0
         self.poll_limited = False
         self.boundary_probe = None
+        self.quiet_samples = 0
+        self.last_sample_id = None
 
     @property
     def progress(self):
@@ -547,8 +549,17 @@ class Conductor:
         self.poll_limited = False
         if self.lock.locked() or self.queue.state["current"] is not c:
             return
+        # Slow down only after seeing stable responses, never just because
+        # the UI says Playing. A missing managed sample needs a quick recheck.
+        item_id = (data.get("item") or {}).get("id")
         if c and not self.playlist_sync.usable(data):
+            self.quiet_samples = 0
             return
+        sample_id = (c and c["id"], item_id, bool(data.get("is_playing")))
+        if sample_id != self.last_sample_id:
+            self.quiet_samples = 0
+        self.last_sample_id = sample_id
+        self.quiet_samples = min(3, self.quiet_samples + 1)
         self.spotify.remember_device(data)
         if await self.continuation.poll(c, data):
             return
@@ -650,12 +661,18 @@ class Conductor:
         if self.poll_retry_at > time.monotonic():
             return 2
         if self.recovery:
-            return 1
+            return 5 if self.recovery.get("passive") else 1
         current = self.queue.state["current"]
+        stable = (self.quiet_samples >= 3 and not self.playlist_sync.candidate
+                  and self.last_sample_id[0] == (current and current["id"]))
+        if stable and self.status in ("Stopped", "Queue empty", "Waiting for Spotify playlist") and not current:
+            return 10
+        if stable and self.status == "Paused":
+            return 5
         if (self.enabled and self.status == "Playing"
                 and current and current["track"]["provider"] == "spotify"):
-            # Only tighten polling around a managed song boundary. External
-            # Spotify playback retains the normal API request rate.
+            # Local progress interpolation covers five seconds. Wake early
+            # for a real playback sample before a predicted transition.
             remaining = current["track"]["duration"] - self.progress
             # Keep the fast handoff check. If the same song is stuck at
             # the end, don't poll it at 10 Hz indefinitely.
@@ -665,11 +682,15 @@ class Conductor:
                 self.boundary_probe = current["id"]
             else:
                 self.boundary_probe = None
-            return max(0.1, min(2, remaining - 0.3))
+            interval = 5 if stable and remaining > 8 else 2
+            return max(0.1, min(interval, remaining - 0.3))
         self.boundary_probe = None
+        if stable and self.observed and self.status == "Playing":
+            return 5 if self.observed["track"]["duration"] - self.progress > 8 else 2
         return 2
 
     def poll_failure(self, error, failures, step):
+        self.quiet_samples = 0
         status = getattr(error, "status", None)
         detail = f"HTTP {status}" if isinstance(status, int) else type(error).__name__
         if failures in (1, 5) or status == 429:
@@ -701,7 +722,19 @@ class Conductor:
     async def monitor(self):
         failures = 0
         while True:
-            await asyncio.sleep(self.poll_delay())
+            delay = self.poll_delay()
+            # Recheck local state while waiting. Start/resume from NextUp
+            # must not inherit the previous idle session's long interval.
+            before = (self.status, self.queue.state["current"], self.recovery)
+            while delay > 2:
+                await asyncio.sleep(1)
+                delay -= 1
+                if (self.status != before[0] or self.queue.state["current"] is not before[1]
+                        or self.recovery is not before[2]):
+                    self.quiet_samples = 0
+                    break
+            else:
+                await asyncio.sleep(delay)
             if isinstance(self.spotify, Spotify) and self.spotify.limit.snapshot():
                 continue
             if self.poll_retry_at > time.monotonic():

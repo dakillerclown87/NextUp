@@ -38,7 +38,6 @@ class NativeQueue:
             return
         try:
             async with asyncio.timeout(20):
-                await self.c.continuation.remember_next()
                 device = await self.spotify.playback_device()
                 data = await self.spotify.api("GET", "me/player/queue")
                 entries = data.get("queue") or []
@@ -47,6 +46,8 @@ class NativeQueue:
                     self.queue.save()
                     self.error = ""
                     return
+                # Use this same queue read for the playlist return point.
+                await self.c.continuation.remember_next(data)
                 # Persist before dispatch: a timeout/crash must not duplicate it.
                 item["spotify_delivery"] = "sending"
                 self.queue.save()

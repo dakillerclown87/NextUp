@@ -312,6 +312,7 @@ class Studio:
             "settings": self.settings.public(),
             "show_setup": self.show_setup,
             "spotify_limit": self.spotify.limit.snapshot(),
+            "spotify_calls": dict(self.spotify.api_counts),
             "moderation": self.moderation.snapshot(),
             "queue": self.queue.snapshot(),
             "playback": self.conductor.snapshot(),
@@ -746,6 +747,7 @@ async def api(req):
             "findings": s.diag.report(),
             "events": s.diag.rows,
             "spotify_start": s.spotify.last_start_report,
+            "spotify_calls": dict(s.spotify.api_counts),
             "build_label": os.environ.get("NEXTUP_BUILD_LABEL", "installed"),
             "playback_status": s.conductor.status,
         }

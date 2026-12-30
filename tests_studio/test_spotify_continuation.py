@@ -74,6 +74,17 @@ class ActivePlaylistTests(unittest.IsolatedAsyncioTestCase):
         await self.c.poll_spotify()
         await self.c.native.flush()
 
+    async def test_one_queue_read_when_inserting_on_active_playlist(self):
+        await self.setup_player()
+        self.s.settings.save({'spotify_follow_current_playlist': True})
+        await self.c.continuation.attach()
+        api = self.s.spotify.api = AsyncMock(wraps=self.s.spotify.api)
+        req = await self.request()
+        reads = [call for call in api.await_args_list if call.args == ('GET', 'me/player/queue')]
+        self.assertEqual(len(reads), 1)
+        self.assertEqual(req['spotify_delivery'], 'sent')
+        self.assertEqual(self.c.continuation.context['return_track']['id'], 'p1')
+
     async def test_no_saved_playlist_requests_join_native_playback_and_continue_twenty_songs(self):
         await self.setup_player()
         request = await self.request()

@@ -96,11 +96,12 @@ class SpotifyContinuation:
         c.spotify_sample = None
         c.error = ''
 
-    async def remember_next(self):
+    async def remember_next(self, data=None):
         # Called before dispatching a viewer request to Spotify, not afterwards.
         if not self.active or not (self.c.queue.state['current'] or {}).get('native_playlist'):
             return
-        data = await self.c.spotify.api('GET', 'me/player/queue')
+        if data is None:
+            data = await self.c.spotify.api('GET', 'me/player/queue')
         entries = data.get('queue') or []
         if entries:
             self.context['return_track'] = Spotify.track(entries[0])
